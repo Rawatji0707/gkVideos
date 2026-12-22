@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<title>GK Quiz Player</title>
+	<link rel="icon" href="data:,">
+	<link rel="stylesheet" href="player.css">
+</head>
+<body>
+	<button id="start" type="button">Start</button>
+
+	<main id="stage" class="hidden">
+		<div class="bubbles"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+
+		<header class="top">
+			<div class="badge">GK QUIZ</div>
+			<div id="progress" class="progress"></div>
+		</header>
+
+		<section id="intro" class="scene">
+			<div class="intro-icon">?</div>
+			<h1 id="intro-title"></h1>
+			<p id="intro-sub"></p>
+		</section>
+
+		<section id="quiz" class="scene">
+			<div id="question-label" class="question-label"></div>
+			<div id="question" class="question"></div>
+			<ol id="options" class="options"></ol>
+			<div id="timer" class="timer">
+				<svg viewBox="0 0 120 120">
+					<circle class="track" cx="60" cy="60" r="52"></circle>
+					<circle id="ring" class="ring" cx="60" cy="60" r="52"></circle>
+				</svg>
+				<span id="timer-value"></span>
+			</div>
+			<div id="explanation" class="explanation"></div>
+		</section>
+
+		<section id="outro" class="scene">
+			<div class="outro-icon">&#10003;</div>
+			<h1 id="outro-title"></h1>
+			<p id="outro-sub"></p>
+		</section>
+
+		<div id="end" class="end-marker"></div>
+	</main>
+
+	<script src="player.js"></script>
+</body>
+</html>

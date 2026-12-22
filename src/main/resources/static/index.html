@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>GK Video Engine</title>
+	<link rel="icon" href="data:,">
+	<style>
+		* { box-sizing: border-box; }
+		body {
+			margin: 0; height: 100vh; display: flex; flex-direction: column;
+			font-family: "Segoe UI", "Nirmala UI", system-ui, sans-serif; background: #0f172a; color: #e2e8f0;
+		}
+		header { padding: 14px 20px; background: #111c33; border-bottom: 1px solid #1e293b; }
+		header h1 { margin: 0; font-size: 18px; }
+		header p { margin: 2px 0 0; font-size: 13px; color: #94a3b8; }
+		#messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+		.msg { max-width: 640px; padding: 10px 14px; border-radius: 14px; line-height: 1.45; white-space: pre-wrap; }
+		.user { align-self: flex-end; background: #2563eb; color: #fff; border-bottom-right-radius: 4px; }
+		.bot { align-self: flex-start; background: #1e293b; border-bottom-left-radius: 4px; }
+		.bot.error { background: #7f1d1d; }
+		.progress { align-self: flex-start; background: transparent; border: 1px solid #334155; font-size: 13px; color: #cbd5e1; }
+		.progress ul { margin: 6px 0 0; padding-left: 18px; }
+		.progress li:last-child { color: #38bdf8; }
+		.progress.finished li:last-child { color: #cbd5e1; }
+		video { display: block; margin-top: 8px; width: 270px; height: 480px; border-radius: 10px; background: #000; }
+		.video-link { display: inline-block; margin-top: 6px; color: #38bdf8; font-size: 13px; }
+		form { display: flex; gap: 10px; padding: 14px 20px; background: #111c33; border-top: 1px solid #1e293b; }
+		input {
+			flex: 1; padding: 12px 14px; border-radius: 10px; border: 1px solid #334155;
+			background: #0f172a; color: inherit; font: inherit;
+		}
+		button {
+			padding: 0 20px; border: 0; border-radius: 10px; background: #2563eb; color: #fff;
+			font: inherit; font-weight: 600; cursor: pointer;
+		}
+		button:disabled { background: #334155; cursor: default; }
+	</style>
+</head>
+<body>
+	<header>
+		<h1>GK Video Engine</h1>
+		<p>Ask for a quiz video, e.g. "5 easy questions on Indian rivers in Hindi"</p>
+	</header>
+	<div id="messages">
+		<div class="msg bot">Hi! Tell me the topic, language (English or Hindi), how many questions and the difficulty, and I will make a voiced 9:16 quiz video.</div>
+	</div>
+	<form id="form">
+		<input id="input" autocomplete="off" placeholder="Type your request..." autofocus>
+		<button id="send" type="submit">Send</button>
+	</form>
+	<script>
+		const messages = document.getElementById('messages');
+		const form = document.getElementById('form');
+		const input = document.getElementById('input');
+		const sendButton = document.getElementById('send');
+		let conversationId = sessionStorage.getItem('gk-conversation') || '';
+
+		function add(cls, text) {
+			const div = document.createElement('div');
+			div.className = 'msg ' + cls;
+			div.textContent = text;
+			messages.appendChild(div);
+			messages.scrollTop = messages.scrollHeight;
+			return div;
+		}
+
+		function progressBox(jobId) {
+			const box = add('progress', 'Video job ' + jobId);
+			box.appendChild(document.createElement('ul'));
+			return box;
+		}
+
+		function addStep(box, text) {
+			const li = document.createElement('li');
+			li.textContent = text;
+			box.querySelector('ul').appendChild(li);
+			messages.scrollTop = messages.scrollHeight;
+		}
+
+		function showVideo(box, url) {
+			box.classList.add('finished');
+			const video = document.createElement('video');
+			video.src = url;
+			video.controls = true;
+			video.playsInline = true;
+			box.appendChild(video);
+			const link = document.createElement('a');
+			link.href = url;
+			link.download = '';
+			link.className = 'video-link';
+			link.textContent = 'Download MP4';
+			box.appendChild(link);
+			messages.scrollTop = messages.scrollHeight;
+		}
+
+		function handle(state, name, data) {
+			switch (name) {
+				case 'conversation':
+					conversationId = data.conversationId;
+					sessionStorage.setItem('gk-conversation', conversationId);
+					break;
+				case 'status':
+					state.thinking = add('bot', data.text);
+					break;
+				case 'reply':
+					if (state.thinking) { state.thinking.remove(); state.thinking = null; }
+					add('bot', data.text);
+					sendButton.disabled = false;
+					break;
+				case 'job':
+					state.box = progressBox(data.jobId);
+					break;
+				case 'progress':
+					if (state.box) addStep(state.box, data.message);
+					break;
+				case 'done':
+					if (state.box) { addStep(state.box, data.message); showVideo(state.box, data.videoUrl); }
+					break;
+				case 'error':
+					if (state.thinking) { state.thinking.remove(); state.thinking = null; }
+					if (state.box) state.box.classList.add('finished');
+					add('bot error', data.text || ('The video failed: ' + data.message));
+					break;
+			}
+		}
+
+		async function send(text) {
+			add('user', text);
+			sendButton.disabled = true;
+			const state = {};
+			try {
+				const response = await fetch('/api/chat', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
+					body: JSON.stringify({ conversationId, message: text })
+				});
+				if (!response.ok) throw new Error('HTTP ' + response.status);
+				const reader = response.body.getReader();
+				const decoder = new TextDecoder();
+				let buffer = '';
+				for (;;) {
+					const { value, done } = await reader.read();
+					if (done) break;
+					buffer += decoder.decode(value, { stream: true });
+					let split;
+					while ((split = buffer.search(/\r?\n\r?\n/)) >= 0) {
+						const block = buffer.slice(0, split);
+						buffer = buffer.slice(split).replace(/^\r?\n\r?\n/, '');
+						let name = 'message';
+						const data = [];
+						for (const line of block.split(/\r?\n/)) {
+							if (line.startsWith('event:')) name = line.slice(6).trim();
+							else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
+						}
+						if (data.length) handle(state, name, JSON.parse(data.join('\n')));
+					}
+				}
+			} catch (err) {
+				handle(state, 'error', { text: 'Connection problem: ' + err.message });
+			} finally {
+				sendButton.disabled = false;
+				input.focus();
+			}
+		}
+
+		form.addEventListener('submit', event => {
+			event.preventDefault();
+			const text = input.value.trim();
+			if (!text || sendButton.disabled) return;
+			input.value = '';
+			send(text);
+		});
+	</script>
+</body>
+</html>
