@@ -26,4 +26,13 @@ class QuestionGeneratorLiveTests {
 		assertThat(questions.get(0).question()).containsPattern("[\\u0900-\\u097F]");
 	}
 
+	@Test
+	void writesSourcedQuestionsFromWebSearch() {
+		VideoRequest request = new VideoRequest("anthropic company", 5, "en", "medium", false, null);
+		String sources = generator.research(request, System.out::println);
+		List<GkQuestion> questions = generator.generate(request, sources, System.out::println);
+		questions.forEach(System.out::println);
+		assertThat(questions).isNotEmpty();
+	}
+
 }

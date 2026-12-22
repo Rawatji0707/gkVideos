@@ -9,6 +9,7 @@ import java.util.concurrent.Executors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Service;
 
@@ -55,6 +56,8 @@ public class VideoJobService implements DisposableBean {
 	private void run(VideoJob job) {
 		job.running();
 		long start = System.currentTimeMillis();
+		MDC.put("jobId", job.id());
+		MDC.put("topic", job.request().topic());
 		try {
 			Path jobDir = props.absoluteOutputDir().resolve("jobs").resolve(job.id());
 			Files.createDirectories(jobDir);
@@ -79,6 +82,9 @@ public class VideoJobService implements DisposableBean {
 		catch (IOException | RuntimeException ex) {
 			log.error("Job {} failed", job.id(), ex);
 			job.failed("Video generation failed: " + ex.getMessage());
+		}
+		finally {
+			MDC.clear();
 		}
 	}
 

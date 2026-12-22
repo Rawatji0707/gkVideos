@@ -22,7 +22,7 @@ class TtsServiceLiveTests {
 	@Test
 	void narratesHindiQuizIntoTimeline() {
 		GkProperties props = new GkProperties(Path.of("gk-output"), "http://localhost:8080",
-				new GkProperties.Tavily("", "https://api.tavily.com", 5, 300),
+				new GkProperties.Tavily("", "https://api.tavily.com", 5, 1000, 6000),
 				new GkProperties.Tts("edge-tts", "en-IN-NeerjaNeural", "hi-IN-SwaraNeural", "+0%"),
 				new GkProperties.Media("ffmpeg", "ffprobe"), new GkProperties.Render("playwright", 720, 1280, 5, true));
 		GkQuestion question = new GkQuestion("भारत की राजधानी क्या है?", List.of("मुंबई", "नई दिल्ली", "कोलकाता", "चेन्नई"),

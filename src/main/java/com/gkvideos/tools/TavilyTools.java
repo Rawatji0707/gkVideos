@@ -18,9 +18,12 @@ public class TavilyTools {
 
 	private final RestClient restClient;
 
-	public TavilyTools(GkProperties properties) {
+	private final WebSearchLog searchLog;
+
+	public TavilyTools(GkProperties properties, WebSearchLog searchLog) {
 		this.props = properties.tavily();
 		this.restClient = RestClient.builder().baseUrl(props.baseUrl()).build();
+		this.searchLog = searchLog;
 	}
 
 	public boolean enabled() {
@@ -31,7 +34,10 @@ public class TavilyTools {
 			description = "Search the web for recent, factual information. Returns short results with title, url and snippet.")
 	public String webSearch(@ToolParam(description = "Search query, at most 200 characters") String query,
 			@ToolParam(description = "Number of results, 1 to 5", required = false) Integer maxResults) {
-		List<SearchHit> hits = search(query, maxResults == null ? props.maxResults() : maxResults, false);
+		return format(search(query, maxResults == null ? props.maxResults() : maxResults, false));
+	}
+
+	public static String format(List<SearchHit> hits) {
 		if (hits.isEmpty()) {
 			return "No results.";
 		}
@@ -43,24 +49,39 @@ public class TavilyTools {
 		return text.toString();
 	}
 
+	public GkProperties.Tavily settings() {
+		return props;
+	}
+
 	public List<SearchHit> search(String query, int maxResults, boolean news) {
 		if (!enabled()) {
 			throw new IllegalStateException("TAVILY_API_KEY is not set");
 		}
 		int limit = Math.max(1, Math.min(maxResults, props.maxResults()));
-		TavilyResponse response = restClient.post()
-			.uri("/search")
-			.header("Authorization", "Bearer " + props.apiKey())
-			.contentType(MediaType.APPLICATION_JSON)
-			.body(Map.of("query", query, "max_results", limit, "search_depth", "basic", "topic",
-					news ? "news" : "general", "include_answer", false))
-			.retrieve()
-			.body(TavilyResponse.class);
-		if (response == null || response.results() == null) {
-			return List.of();
+		String source = news ? "news pre-search" : "model webSearch tool";
+		TavilyResponse response;
+		try {
+			response = restClient.post()
+				.uri("/search")
+				.header("Authorization", "Bearer " + props.apiKey())
+				.contentType(MediaType.APPLICATION_JSON)
+				.body(Map.of("query", query, "max_results", limit, "search_depth", "basic", "topic",
+						news ? "news" : "general", "include_answer", false))
+				.retrieve()
+				.body(TavilyResponse.class);
 		}
-		return response.results().stream().limit(limit).map(result -> new SearchHit(result.title(), result.url(),
-				trim(result.content(), props.maxSnippetChars()))).toList();
+		catch (RuntimeException ex) {
+			searchLog.searchFailed(source, query, ex);
+			throw ex;
+		}
+		List<TavilyResult> results = response == null || response.results() == null ? List.of()
+				: response.results().stream().limit(limit).toList();
+		List<SearchHit> hits = results.stream()
+			.map(result -> new SearchHit(result.title(), result.url(), trim(result.content(), props.maxSnippetChars())))
+			.toList();
+		searchLog.search(source, query, limit, hits, results.stream().map(TavilyResult::content).toList(),
+				props.maxSnippetChars());
+		return hits;
 	}
 
 	private static String trim(String text, int max) {

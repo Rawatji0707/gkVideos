@@ -14,7 +14,4 @@ public record GkQuestion(String question, List<String> options, int answerIndex,
 		return options.get(answerIndex);
 	}
 
-	public record QuestionSet(List<GkQuestion> questions) {
-	}
-
 }

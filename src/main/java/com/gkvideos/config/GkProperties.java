@@ -22,7 +22,8 @@ public record GkProperties(
 			@DefaultValue("") String apiKey,
 			@DefaultValue("https://api.tavily.com") String baseUrl,
 			@DefaultValue("5") int maxResults,
-			@DefaultValue("300") int maxSnippetChars) {
+			@DefaultValue("1000") int maxSnippetChars,
+			@DefaultValue("6000") int maxSourceChars) {
 
 		public boolean enabled() {
 			return apiKey != null && !apiKey.isBlank();
