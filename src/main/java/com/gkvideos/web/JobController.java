@@ -1,10 +1,9 @@
 package com.gkvideos.web;
 
-import java.io.IOException;
 import java.util.List;
-import java.util.function.Consumer;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,7 +34,7 @@ public class JobController {
 		this.jobService = jobService;
 	}
 
-	/** Starts a job directly, without the chat step. */
+	/** Starts a job directly, without the chat step; it stops for review once the questions are written. */
 	@PostMapping
 	public ResponseEntity<JobView> create(@RequestBody VideoRequest request) {
 		if (request.topic().isBlank()) {
@@ -60,26 +59,36 @@ public class JobController {
 
 	@GetMapping("/{id}/events")
 	public SseEmitter events(@PathVariable String id) {
-		VideoJob job = job(id);
 		SseEmitter emitter = new SseEmitter(0L);
-		Consumer<VideoJob.JobEvent> listener = new Consumer<>() {
-			@Override
-			public void accept(VideoJob.JobEvent event) {
-				try {
-					emitter.send(SseEmitter.event().name(event.type()).data(event));
-					if (!"progress".equals(event.type())) {
-						emitter.complete();
-					}
-				}
-				catch (IOException | IllegalStateException ex) {
-					throw new IllegalStateException("client disconnected", ex);
-				}
-			}
-		};
-		emitter.onCompletion(() -> job.unsubscribe(listener));
-		emitter.onTimeout(() -> job.unsubscribe(listener));
-		job.subscribe(listener);
+		JobStreams.forward(job(id), emitter, true);
 		return emitter;
+	}
+
+	/**
+	 * Makes the video from the chosen candidates (0-based) and streams its progress. Suggested
+	 * maps and optional pictures are only kept for the candidates listed in {@code maps} and
+	 * {@code pictures}.
+	 */
+	@PostMapping(value = "/{id}/approve", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+	public SseEmitter approve(@PathVariable String id, @RequestBody ApproveRequest request) {
+		VideoJob job = job(id);
+		return JobStreams.run(job, () -> jobService.approve(job, request.selected(), request.maps(),
+				request.pictures()));
+	}
+
+	/** Drops candidates (0-based) and writes {@code add} new ones; streams until they are ready for review. */
+	@PostMapping(value = "/{id}/revise", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+	public SseEmitter revise(@PathVariable String id, @RequestBody ReviseRequest request) {
+		VideoJob job = job(id);
+		return JobStreams.run(job, () -> jobService.revise(job,
+				request.remove() == null ? List.of() : request.remove(),
+				request.add() == null ? 0 : request.add(), request.instruction()));
+	}
+
+	public record ApproveRequest(List<Integer> selected, List<Integer> maps, List<Integer> pictures) {
+	}
+
+	public record ReviseRequest(List<Integer> remove, Integer add, String instruction) {
 	}
 
 	private VideoJob job(String id) {

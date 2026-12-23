@@ -27,6 +27,16 @@ class QuestionGeneratorLiveTests {
 	}
 
 	@Test
+	void writesWellKnownCandidatesForAReview() {
+		VideoRequest request = new VideoRequest("Indian geography", 5, "en", "medium", false, null);
+		String sources = generator.research(request, System.out::println);
+		List<GkQuestion> questions = generator.generate(request, sources, 8, System.out::println);
+		questions.forEach(q -> System.out.println("[" + q.difficulty() + ", familiarity " + q.familiarity() + "] "
+				+ q.question() + " -> " + q.answer() + "  " + q.options()));
+		assertThat(questions).isNotEmpty();
+	}
+
+	@Test
 	void writesSourcedQuestionsFromWebSearch() {
 		VideoRequest request = new VideoRequest("anthropic company", 5, "en", "medium", false, null);
 		String sources = generator.research(request, System.out::println);

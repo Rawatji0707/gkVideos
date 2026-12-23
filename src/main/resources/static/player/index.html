@@ -11,39 +11,40 @@
 
 	<main id="stage" class="hidden">
 		<div class="bubbles"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+		<div class="urgency"></div>
 
 		<header class="top">
 			<div class="badge">GK QUIZ</div>
 			<div id="progress" class="progress"></div>
 		</header>
 
-		<section id="intro" class="scene">
-			<div class="intro-icon">?</div>
-			<h1 id="intro-title"></h1>
-			<p id="intro-sub"></p>
-		</section>
-
 		<section id="quiz" class="scene">
+			<div class="quiz-top">
+				<div class="quiz-heading">
+					<div id="quiz-title" class="quiz-title"></div>
+					<div id="teaser" class="teaser"></div>
+				</div>
+				<div id="timer" class="timer">
+					<svg viewBox="0 0 120 120">
+						<circle class="track" cx="60" cy="60" r="52"></circle>
+						<circle id="ring" class="ring" cx="60" cy="60" r="52"></circle>
+					</svg>
+					<span id="timer-value"></span>
+				</div>
+			</div>
 			<div id="question-label" class="question-label"></div>
 			<div id="media" class="media"></div>
 			<div id="question" class="question"></div>
 			<ol id="options" class="options"></ol>
-			<div id="timer" class="timer">
-				<svg viewBox="0 0 120 120">
-					<circle class="track" cx="60" cy="60" r="52"></circle>
-					<circle id="ring" class="ring" cx="60" cy="60" r="52"></circle>
-				</svg>
-				<span id="timer-value"></span>
-			</div>
-			<div id="explanation" class="explanation"></div>
 		</section>
 
 		<section id="outro" class="scene">
-			<div class="outro-icon">&#10003;</div>
+			<div class="outro-icon">?</div>
 			<h1 id="outro-title"></h1>
-			<p id="outro-sub"></p>
+			<div id="outro-hook" class="hook"></div>
 		</section>
 
+		<div id="confetti" class="confetti"></div>
 		<div id="overlays" class="overlays"></div>
 
 		<div id="end" class="end-marker"></div>

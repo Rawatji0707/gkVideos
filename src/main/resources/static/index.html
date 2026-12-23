@@ -35,6 +35,35 @@
 			font: inherit; font-weight: 600; cursor: pointer;
 		}
 		button:disabled { background: #334155; cursor: default; }
+		.review { max-width: 720px; width: 100%; white-space: normal; }
+		.review-head { margin-bottom: 10px; }
+		.cands { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+		.cands li { border: 1px solid #334155; border-radius: 10px; padding: 10px 12px; background: #0f172a; }
+		.cands li.off { opacity: 0.5; }
+		.cands label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+		.cands input { margin-top: 4px; width: 18px; height: 18px; flex: none; }
+		.cands .num { font-weight: 700; color: #94a3b8; flex: none; }
+		.cands .q { font-weight: 600; }
+		.diff { font-size: 11px; font-weight: 800; letter-spacing: 1px; padding: 2px 8px; border-radius: 999px; color: #111; flex: none; margin-top: 2px; }
+		.diff.easy { background: #7ee787; }
+		.diff.medium { background: #ffd166; }
+		.diff.hard { background: #ff6b6b; color: #fff; }
+		.fam { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #1e293b; color: #cbd5e1; flex: none; margin-top: 2px; }
+		.opts { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 54px; font-size: 13px; }
+		.opt { padding: 2px 10px; border-radius: 999px; background: #1e293b; color: #cbd5e1; }
+		.opt.right { background: #166534; color: #dcfce7; font-weight: 600; }
+		.extras { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 54px; }
+		.cands .extra { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px dashed #475569; color: #cbd5e1; cursor: pointer; }
+		.cands .extra input { width: 14px; height: 14px; margin: 0; }
+		.cands .extra:has(input:checked) { border-style: solid; border-color: #38bdf8; background: #0c4a6e; color: #e0f2fe; }
+		.cands .extra.fixed { cursor: default; border-style: solid; color: #94a3b8; }
+		.review-foot { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+		.review-foot .count { flex: 1; font-size: 13px; color: #94a3b8; }
+		.review-foot button { padding: 8px 16px; }
+		.review-foot button.secondary { background: #475569; }
+		.review .tip { margin-top: 8px; font-size: 12px; color: #94a3b8; }
+		.review.stale { opacity: 0.55; }
+		.review.stale .review-foot, .review.stale .tip { display: none; }
 	</style>
 </head>
 <body>
@@ -55,6 +84,178 @@
 		const input = document.getElementById('input');
 		const sendButton = document.getElementById('send');
 		let conversationId = sessionStorage.getItem('gk-conversation') || '';
+		const targets = {};
+		const DIFFICULTY = { easy: '★ EASY', medium: '★★ MEDIUM', hard: '★★★ HARD' };
+		let review = null;
+		let busy = false;
+
+		function setBusy(value) {
+			busy = value;
+			sendButton.disabled = value;
+			if (review) review.update();
+		}
+
+		function closeReview() {
+			if (!review) return;
+			review.el.classList.add('stale');
+			review.el.querySelectorAll('input').forEach(box => { box.disabled = true; });
+			review = null;
+		}
+
+		// Ticks the most familiar hard question, to end the quiz on, then the most familiar of the rest.
+		function defaultPicks(questions, target) {
+			const familiar = (q) => q.familiarity || 3;
+			const order = questions.map((q, i) => i).sort((a, b) => familiar(questions[b]) - familiar(questions[a]) || a - b);
+			const picks = new Set();
+			const hard = order.find((i) => questions[i].difficulty === 'hard');
+			if (hard !== undefined && target >= 3) picks.add(hard);
+			for (const i of order) {
+				if (picks.size >= target) break;
+				picks.add(i);
+			}
+			return picks;
+		}
+
+		// Question cards for the job's candidates; the default picks are ticked.
+		function showReview(jobId, data) {
+			closeReview();
+			const questions = data.questions || [];
+			const target = Math.min(targets[jobId] || questions.length, questions.length);
+			const el = add('bot review', '');
+			const head = document.createElement('div');
+			head.className = 'review-head';
+			head.textContent = data.message;
+			const list = document.createElement('ol');
+			list.className = 'cands';
+			const picks = defaultPicks(questions, target);
+			// Suggested maps and optional pictures start unticked: nothing is added unless approved.
+			const mapBoxes = [];
+			const picBoxes = [];
+			const ticked = (list) => list.flatMap((box, i) => box && box.checked ? [i] : []);
+			const boxes = questions.map((q, i) => {
+				const item = document.createElement('li');
+				const label = document.createElement('label');
+				const box = document.createElement('input');
+				box.type = 'checkbox';
+				box.checked = picks.has(i);
+				const num = document.createElement('span');
+				num.className = 'num';
+				num.textContent = 'Q' + (i + 1);
+				const text = document.createElement('span');
+				text.className = 'q';
+				text.textContent = q.question;
+				label.append(box, num);
+				if (DIFFICULTY[q.difficulty]) {
+					const diff = document.createElement('span');
+					diff.className = 'diff ' + q.difficulty;
+					diff.textContent = DIFFICULTY[q.difficulty];
+					label.append(diff);
+				}
+				if (q.familiarity) {
+					const fam = document.createElement('span');
+					fam.className = 'fam';
+					fam.title = 'Viewer familiarity (scored by the quiz editor, 1 to 5)';
+					fam.textContent = '\u{1F465} ' + q.familiarity + '/5';
+					label.append(fam);
+				}
+				label.append(text);
+				const opts = document.createElement('div');
+				opts.className = 'opts';
+				q.options.forEach((option, o) => {
+					const chip = document.createElement('span');
+					chip.className = 'opt' + (o === q.answerIndex ? ' right' : '');
+					chip.textContent = (o === q.answerIndex ? '✓ ' : '') + option;
+					opts.append(chip);
+				});
+				item.append(label, opts);
+				const extras = document.createElement('div');
+				extras.className = 'extras';
+				if (q.answerMap) {
+					mapBoxes[i] = extra(extras, '\u{1F5FA} Answer map: ' + q.answerMap.name);
+				}
+				const picture = q.visual && q.visual.resolved;
+				if (picture && q.visual.role !== 'identify') {
+					picBoxes[i] = extra(extras, '\u{1F5BC} Picture: ' + q.visual.subject);
+				} else if (picture) {
+					const fixed = document.createElement('span');
+					fixed.className = 'extra fixed';
+					fixed.title = 'The question asks about this picture, so it comes with the question';
+					fixed.textContent = '\u{1F5BC} Picture (part of the question): ' + q.visual.subject;
+					extras.append(fixed);
+				}
+				if (extras.childElementCount) item.append(extras);
+				list.append(item);
+				box.addEventListener('change', () => current.update());
+				return box;
+			});
+			const foot = document.createElement('div');
+			foot.className = 'review-foot';
+			const count = document.createElement('span');
+			count.className = 'count';
+			const replace = document.createElement('button');
+			replace.type = 'button';
+			replace.className = 'secondary';
+			replace.textContent = 'Replace unticked';
+			const make = document.createElement('button');
+			make.type = 'button';
+			make.textContent = 'Make video';
+			foot.append(count, replace, make);
+			const tip = document.createElement('div');
+			tip.className = 'tip';
+			tip.textContent = 'Or type changes below, e.g. "replace Q3 with a question about dams", "make Q2 harder", "add 2 more", "show the map on Q1".'
+				+ (mapBoxes.length || picBoxes.length ? ' Maps and pictures are only added if you tick them.' : '');
+			el.append(head, list, foot, tip);
+
+			const current = {
+				el,
+				jobId,
+				selected: () => boxes.flatMap((box, i) => box.checked ? [i] : []),
+				unticked: () => boxes.flatMap((box, i) => box.checked ? [] : [i]),
+				maps: () => ticked(mapBoxes),
+				pictures: () => ticked(picBoxes),
+				setExtras(data) {
+					mapBoxes.forEach((box, i) => { if (box) box.checked = (data.maps || []).includes(i); });
+					picBoxes.forEach((box, i) => { if (box) box.checked = (data.pictures || []).includes(i); });
+				},
+				update() {
+					const picked = this.selected().length;
+					boxes.forEach(box => box.closest('li').classList.toggle('off', !box.checked));
+					count.textContent = `${picked} of ${target} selected` + (picked === target ? '' : ` (pick ${target})`);
+					make.disabled = busy || picked !== target || target === 0;
+					replace.disabled = busy || this.unticked().length === 0;
+				}
+			};
+			make.addEventListener('click', () => {
+				const selected = current.selected();
+				const maps = current.maps().filter(i => selected.includes(i));
+				const pictures = current.pictures().filter(i => selected.includes(i));
+				closeReview();
+				const extrasNote = (maps.length ? `, maps on ${maps.map(i => 'Q' + (i + 1)).join(', ')}` : '')
+					+ (pictures.length ? `, pictures on ${pictures.map(i => 'Q' + (i + 1)).join(', ')}` : '');
+				add('user', `Make the video with ${selected.map(i => 'Q' + (i + 1)).join(', ')}${extrasNote}`);
+				post(`/api/jobs/${jobId}/approve`, { selected, maps, pictures }, { jobId, box: progressBox(jobId), restore: data });
+			});
+			replace.addEventListener('click', () => {
+				const remove = current.unticked();
+				closeReview();
+				add('user', `Replace ${remove.map(i => 'Q' + (i + 1)).join(', ')}`);
+				post(`/api/jobs/${jobId}/revise`, { remove, add: remove.length }, { jobId, box: progressBox(jobId), restore: data });
+			});
+			review = current;
+			current.update();
+			messages.scrollTop = messages.scrollHeight;
+		}
+
+		// A tickable chip for an optional map or picture, unticked to start with.
+		function extra(parent, text) {
+			const label = document.createElement('label');
+			label.className = 'extra';
+			const box = document.createElement('input');
+			box.type = 'checkbox';
+			label.append(box, document.createTextNode(text));
+			parent.append(label);
+			return box;
+		}
 
 		function add(cls, text) {
 			const div = document.createElement('div');
@@ -94,7 +295,16 @@
 			messages.scrollTop = messages.scrollHeight;
 		}
 
+		// Input stays locked only until the server first answers, so chat works while a video is made.
+		function release(state) {
+			if (state.busy) {
+				state.busy = false;
+				setBusy(false);
+			}
+		}
+
 		function handle(state, name, data) {
+			if (name !== 'conversation' && name !== 'status') release(state);
 			switch (name) {
 				case 'conversation':
 					conversationId = data.conversationId;
@@ -106,13 +316,22 @@
 				case 'reply':
 					if (state.thinking) { state.thinking.remove(); state.thinking = null; }
 					add('bot', data.text);
-					sendButton.disabled = false;
 					break;
 				case 'job':
+					state.jobId = data.jobId;
+					targets[data.jobId] = data.request.questionCount;
+					closeReview();
 					state.box = progressBox(data.jobId);
 					break;
 				case 'progress':
 					if (state.box) addStep(state.box, data.message);
+					break;
+				case 'extras':
+					if (review) review.setExtras(data);
+					break;
+				case 'review':
+					if (state.box) state.box.classList.add('finished');
+					showReview(state.jobId, data);
 					break;
 				case 'done':
 					if (state.box) { addStep(state.box, data.message); showVideo(state.box, data.videoUrl); }
@@ -121,19 +340,28 @@
 					if (state.thinking) { state.thinking.remove(); state.thinking = null; }
 					if (state.box) state.box.classList.add('finished');
 					add('bot error', data.text || ('The video failed: ' + data.message));
+					// data.text means the request was refused before the job changed, so the review still stands.
+					if (state.restore && data.text) showReview(state.jobId, state.restore);
 					break;
 			}
 		}
 
-		async function send(text) {
+		function send(text) {
 			add('user', text);
-			sendButton.disabled = true;
-			const state = {};
+			const body = { conversationId, message: text, selected: review ? review.selected() : null };
+			if (review) { body.maps = review.maps(); body.pictures = review.pictures(); }
+			post('/api/chat', body, {});
+		}
+
+		// Posts JSON and handles the server-sent events in the response.
+		async function post(url, body, state) {
+			state.busy = true;
+			setBusy(true);
 			try {
-				const response = await fetch('/api/chat', {
+				const response = await fetch(url, {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
-					body: JSON.stringify({ conversationId, message: text })
+					body: JSON.stringify(body)
 				});
 				if (!response.ok) throw new Error('HTTP ' + response.status);
 				const reader = response.body.getReader();
@@ -159,7 +387,7 @@
 			} catch (err) {
 				handle(state, 'error', { text: 'Connection problem: ' + err.message });
 			} finally {
-				sendButton.disabled = false;
+				release(state);
 				input.focus();
 			}
 		}
@@ -167,7 +395,7 @@
 		form.addEventListener('submit', event => {
 			event.preventDefault();
 			const text = input.value.trim();
-			if (!text || sendButton.disabled) return;
+			if (!text || busy) return;
 			input.value = '';
 			send(text);
 		});

@@ -19,8 +19,9 @@ class WebSearchLogTests {
 	@Test
 	void appendsSearchesNotesAndQuestions(@TempDir Path dir) throws Exception {
 		GkProperties props = new GkProperties(dir, "http://localhost:8080",
-				new GkProperties.Tavily("", "https://api.tavily.com", 5, 1000, 6000),
-				new GkProperties.Tts("edge-tts", "en-IN-NeerjaNeural", "hi-IN-SwaraNeural", "+0%"),
+				new GkProperties.Tavily("", "https://api.tavily.com", 5, 1000, 6000, "basic"),
+				new GkProperties.Wikipedia(false, "https://en.wikipedia.org/w/api.php", "test", 2, 1200),
+				GkProperties.Tts.edgeOnly(),
 				new GkProperties.Media("ffmpeg", "ffprobe"), new GkProperties.Render("playwright", 720, 1280, 5, true));
 		WebSearchLog searchLog = new WebSearchLog(props);
 		MDC.put("jobId", "abc12345");

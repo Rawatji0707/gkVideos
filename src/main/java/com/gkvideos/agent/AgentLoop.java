@@ -43,7 +43,7 @@ public class AgentLoop {
 		for (int step = 1; step <= policy.maxSteps(); step++) {
 			ChatResponse response = model.call(new Prompt(history, options));
 			AssistantMessage output = response.getResult().getOutput();
-			history.add(output);
+			history.add(forHistory(output));
 			if (!output.hasToolCalls()) {
 				return new AgentResult(output.getText(), step, calls, false);
 			}
@@ -59,6 +59,17 @@ public class AgentLoop {
 		}
 		log.warn("[{}] stopped after reaching the limit of {} steps", agentName, policy.maxSteps());
 		return new AgentResult(null, policy.maxSteps(), calls, true);
+	}
+
+	/**
+	 * Keeps only the text and tool calls of a reply. Groq rejects requests whose assistant
+	 * messages carry the model's reasoning (reasoning_content), which Spring AI would send back.
+	 */
+	static AssistantMessage forHistory(AssistantMessage output) {
+		return AssistantMessage.builder()
+			.content(output.getText())
+			.toolCalls(output.getToolCalls())
+			.build();
 	}
 
 	private ToolCallRecord execute(String agentName, AssistantMessage.ToolCall call, Map<String, ToolCallback> byName,

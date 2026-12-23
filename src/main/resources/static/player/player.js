@@ -2,6 +2,11 @@ const LABELS = ['A', 'B', 'C', 'D'];
 const RING_LENGTH = 327;
 const PLUGIN_NAME = /^[a-z0-9-]+$/;
 const PLUGIN_PREPARE_MS = 20000;
+const MAX_DOTS = 12;
+const URGENT_SECONDS = 1;
+const CONFETTI_PIECES = 36;
+const MIN_QUESTION_PX = 28;
+const CONFETTI_COLOURS = ['#ffd166', '#06d6a0', '#4fd1ff', '#ff6b6b', '#f5a3ff', '#ffffff'];
 
 const $ = (id) => document.getElementById(id);
 
@@ -104,14 +109,61 @@ function showScene(id) {
 	}
 }
 
-function renderQuestion(segment, total, hi) {
+// Restarts a CSS animation class on an element that may already carry it.
+function replay(element, className) {
+	element.classList.remove(className);
+	void element.offsetWidth;
+	element.classList.add(className);
+}
+
+// One dot per question: done, current or still to come. Long quizzes fall back to text.
+function renderProgress(current, total, answered, hi) {
+	const progress = $('progress');
+	if (total > MAX_DOTS) {
+		progress.textContent = current ? text(hi, `Question ${current}/${total}`, `प्रश्न ${current}/${total}`) : '';
+		return;
+	}
+	progress.replaceChildren(...Array.from({ length: total }, (_, i) => {
+		const dot = document.createElement('span');
+		dot.className = 'dot';
+		if (i + 1 < current || (i + 1 === current && answered)) dot.classList.add('done');
+		else if (i + 1 === current) dot.classList.add('current');
+		return dot;
+	}));
+}
+
+// The teaser is only shown when the last question really is hard.
+function teaserFor(timeline, total, hi) {
+	const questions = timeline.segments.filter((s) => s.type === 'QUESTION');
+	const lastHard = total > 1 && questions[questions.length - 1].question.difficulty === 'hard';
+	return lastHard ? text(hi, 'Last question is the hardest \u{1F525}', 'आखिरी प्रश्न सबसे कठिन है \u{1F525}') : '';
+}
+
+// Full, calm ring while the question is read; the countdown starts once the voice ends.
+function idleTimer(seconds) {
+	const timer = $('timer');
+	const ring = $('ring');
+	timer.classList.remove('done', 'beat');
+	timer.dataset.level = 'calm';
+	ring.style.transition = 'none';
+	ring.style.strokeDashoffset = '0';
+	$('timer-value').textContent = seconds;
+}
+
+function renderQuestion(segment, total, seconds, teaser, hi) {
 	const q = segment.question;
-	$('progress').textContent = text(hi, `Question ${segment.number}/${total}`, `प्रश्न ${segment.number}/${total}`);
-	$('question-label').textContent = text(hi, `Question ${segment.number}`, `प्रश्न ${segment.number}`);
+	renderProgress(segment.number, total, false, hi);
+	$('teaser').textContent = segment.number === 1 ? teaser : '';
+	idleTimer(seconds);
+	const final = total > 1 && segment.number === total;
+	$('question-label').textContent = final ? text(hi, 'FINAL QUESTION \u{1F525}', 'अंतिम प्रश्न \u{1F525}')
+		: text(hi, `Question ${segment.number}`, `प्रश्न ${segment.number}`);
+	$('question-label').classList.toggle('final', final);
 	$('question').textContent = q.question;
 	const list = $('options');
 	list.replaceChildren(...q.options.map((option, i) => {
 		const item = document.createElement('li');
+		item.style.setProperty('--i', i);
 		const label = document.createElement('span');
 		label.className = 'label';
 		label.textContent = LABELS[i];
@@ -120,43 +172,86 @@ function renderQuestion(segment, total, hi) {
 		item.append(label, value);
 		return item;
 	}));
-	$('timer').classList.remove('active');
-	$('explanation').classList.remove('active');
 	showScene('quiz');
+	fitQuestion();
+}
+
+// Long questions shrink until the options fit inside the frame.
+function fitQuestion() {
+	const scene = $('quiz');
+	const question = $('question');
+	question.style.fontSize = '';
+	let size = parseFloat(getComputedStyle(question).fontSize);
+	while (scene.scrollHeight > scene.clientHeight && size > MIN_QUESTION_PX) {
+		size -= 2;
+		question.style.fontSize = `${size}px`;
+	}
 }
 
 function runCountdown(segment) {
 	const seconds = Math.round(segment.durationMs / 1000);
+	const timer = $('timer');
 	const ring = $('ring');
 	const value = $('timer-value');
-	$('timer').classList.add('active');
+	const show = (left) => {
+		value.textContent = left;
+		timer.dataset.level = left > seconds * 0.6 ? 'calm' : left > URGENT_SECONDS ? 'warn' : 'urgent';
+		$('stage').classList.toggle('urgent', left <= URGENT_SECONDS);
+		replay(timer, 'beat');
+	};
+	timer.classList.remove('done');
 	ring.style.transition = 'none';
 	ring.style.strokeDashoffset = '0';
-	value.textContent = seconds;
+	show(seconds);
 	requestAnimationFrame(() => {
-		ring.style.transition = `stroke-dashoffset ${segment.durationMs}ms linear`;
+		ring.style.transition = `stroke-dashoffset ${segment.durationMs}ms linear, stroke 0.4s ease`;
 		ring.style.strokeDashoffset = String(RING_LENGTH);
 	});
 	for (let i = 1; i < seconds; i++) {
-		setTimeout(() => { value.textContent = seconds - i; }, i * 1000);
+		setTimeout(() => show(seconds - i), i * 1000);
 	}
 }
 
-function revealAnswer(segment, hi) {
-	$('timer').classList.remove('active');
+function burstConfetti() {
+	const box = $('confetti');
+	box.replaceChildren(...Array.from({ length: CONFETTI_PIECES }, (_, i) => {
+		const piece = document.createElement('span');
+		const angle = (Math.PI * 2 * i) / CONFETTI_PIECES + Math.random() * 0.4;
+		const reach = 220 + Math.random() * 260;
+		piece.style.setProperty('--dx', `${Math.cos(angle) * reach}px`);
+		piece.style.setProperty('--dy', `${Math.sin(angle) * reach - 160}px`);
+		piece.style.setProperty('--spin', `${Math.round(Math.random() * 720 - 360)}deg`);
+		piece.style.background = CONFETTI_COLOURS[i % CONFETTI_COLOURS.length];
+		piece.style.animationDelay = `${Math.random() * 120}ms`;
+		return piece;
+	}));
+	setTimeout(() => box.replaceChildren(), 2200);
+}
+
+function revealAnswer(segment, total, hi) {
+	$('timer').classList.add('done');
+	$('timer-value').textContent = '0';
+	$('stage').classList.remove('urgent');
+	renderProgress(segment.number, total, true, hi);
 	const items = $('options').children;
 	for (let i = 0; i < items.length; i++) {
-		items[i].classList.add(i === segment.question.answerIndex ? 'correct' : 'dim');
+		if (i === segment.question.answerIndex) {
+			items[i].classList.add('correct');
+			items[i].querySelector('.label').textContent = '\u2713';
+		} else {
+			items[i].classList.add('wrong');
+		}
 	}
-	const explanation = segment.question.explanation;
-	const answerLine = text(hi, 'Answer: ', 'सही उत्तर: ') + segment.question.options[segment.question.answerIndex];
-	$('explanation').textContent = explanation ? `${answerLine}. ${explanation}` : answerLine;
-	$('explanation').classList.add('active');
+	burstConfetti();
 }
 
 function play(timeline) {
 	const hi = timeline.language === 'hi';
 	const total = timeline.segments.filter((s) => s.type === 'QUESTION').length;
+	const countdown = timeline.segments.find((s) => s.type === 'COUNTDOWN');
+	const seconds = countdown ? Math.round(countdown.durationMs / 1000) : 0;
+	const teaser = teaserFor(timeline, total, hi);
+	$('quiz-title').textContent = timeline.title;
 	const stage = $('stage');
 	stage.className = `theme-${timeline.theme}`;
 	document.documentElement.lang = hi ? 'hi' : 'en';
@@ -166,25 +261,20 @@ function play(timeline) {
 		setTimeout(() => {
 			applyOverlays(segment.overlays || {}, { segment, timeline, hi, root: $('overlays'), slot: $('media') });
 			switch (segment.type) {
-				case 'INTRO':
-					$('progress').textContent = '';
-					$('intro-title').textContent = segment.text;
-					$('intro-sub').textContent = text(hi, total === 1 ? '1 question' : `${total} questions`, `${total} प्रश्न`);
-					showScene('intro');
-					break;
 				case 'QUESTION':
-					renderQuestion(segment, total, hi);
+					renderQuestion(segment, total, seconds, teaser, hi);
 					break;
 				case 'COUNTDOWN':
 					runCountdown(segment);
 					break;
 				case 'ANSWER':
-					revealAnswer(segment, hi);
+					revealAnswer(segment, total, hi);
 					break;
 				case 'OUTRO':
 					$('progress').textContent = '';
 					$('outro-title').textContent = segment.text;
-					$('outro-sub').textContent = text(hi, 'Like & Subscribe for more', 'और क्विज़ के लिए सब्सक्राइब करें');
+					$('outro-hook').textContent = text(hi, `Comment your score /${total} \u{1F447}`,
+						`अपना स्कोर /${total} कमेंट करें \u{1F447}`);
 					showScene('outro');
 					break;
 			}

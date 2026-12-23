@@ -69,6 +69,12 @@ public class WebSearchLog {
 		append(entry);
 	}
 
+	public void plan(List<String> angles) {
+		StringBuilder entry = header("PLANNED ANGLES (famous topics chosen before searching)");
+		angles.forEach(line -> entry.append(line).append('\n'));
+		append(entry);
+	}
+
 	public void sources(String sources) {
 		StringBuilder entry = header("SOURCES passed to question writing (raw search results, not summarised)");
 		entry.append(sources == null || sources.isBlank() ? "(none)" : sources.strip()).append('\n');
@@ -78,6 +84,12 @@ public class WebSearchLog {
 	public void verification(int attempt, List<String> verdicts) {
 		StringBuilder entry = header("VERIFICATION against sources (attempt " + attempt + ")");
 		verdicts.forEach(line -> entry.append(line).append('\n'));
+		append(entry);
+	}
+
+	public void judgments(int attempt, List<String> lines) {
+		StringBuilder entry = header("EDITOR JUDGMENT (attempt " + attempt + ")");
+		lines.forEach(line -> entry.append(line).append('\n'));
 		append(entry);
 	}
 

@@ -90,9 +90,79 @@ html, body {
 }
 
 .progress {
+	display: flex;
+	align-items: center;
+	gap: 10px;
 	font-size: 28px;
 	font-weight: 700;
-	opacity: 0.9;
+	opacity: 0.95;
+}
+
+.progress .dot {
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	border: 3px solid rgba(255, 255, 255, 0.6);
+	transition: all 0.4s ease;
+}
+
+.progress .dot.current {
+	background: var(--accent);
+	border-color: var(--accent);
+	animation: pulse 1s ease-in-out infinite;
+}
+
+.progress .dot.done {
+	background: #2ecc71;
+	border-color: #9ff5c2;
+}
+
+.hook {
+	background: var(--accent);
+	color: #111;
+	font-size: 38px;
+	font-weight: 900;
+	padding: 14px 34px;
+	border-radius: 999px;
+	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+	animation: pop-in 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) 0.5s both, wiggle 2.4s ease-in-out 1.4s infinite;
+}
+
+.hook:empty {
+	display: none;
+}
+
+@keyframes pop-in {
+	from { opacity: 0; transform: scale(0.3); }
+	to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes wiggle {
+	0%, 80%, 100% { transform: rotate(0); }
+	85% { transform: rotate(-3deg); }
+	90% { transform: rotate(3deg); }
+	95% { transform: rotate(-2deg); }
+}
+
+/* Red glow around the edges while time runs out. */
+.urgency {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	pointer-events: none;
+	box-shadow: inset 0 0 160px 40px rgba(255, 40, 40, 0.65);
+	opacity: 0;
+	transition: opacity 0.3s ease;
+}
+
+#stage.urgent .urgency {
+	opacity: 1;
+	animation: throb 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes throb {
+	from { opacity: 0.55; }
+	to { opacity: 1; }
 }
 
 .scene {
@@ -105,7 +175,7 @@ html, body {
 
 .scene.active {
 	display: flex;
-	animation: fade-in 0.5s ease-out;
+	animation: fade-in 0.15s ease-out;
 }
 
 @keyframes fade-in {
@@ -113,14 +183,14 @@ html, body {
 	to { opacity: 1; transform: none; }
 }
 
-#intro, #outro {
+#outro {
 	justify-content: center;
 	align-items: center;
 	text-align: center;
 	gap: 36px;
 }
 
-.intro-icon, .outro-icon {
+.outro-icon {
 	width: 220px;
 	height: 220px;
 	border-radius: 50%;
@@ -138,20 +208,62 @@ html, body {
 	50% { transform: scale(1.08); }
 }
 
-#intro h1, #outro h1 {
+#outro h1 {
 	font-size: 64px;
 	line-height: 1.2;
 	text-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
 }
 
-#intro p, #outro p {
-	font-size: 36px;
-	opacity: 0.9;
+#outro .hook {
+	animation: pop-in 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) 0.1s both, wiggle 1.6s ease-in-out 0.6s infinite;
+}
+
+.question-label.final {
+	color: #ff6b6b;
+	animation: pulse 0.9s ease-in-out infinite;
+	transform-origin: left center;
 }
 
 #quiz {
-	gap: 28px;
-	padding-top: 20px;
+	gap: 22px;
+}
+
+/* Quiz name, the question 1 teaser and the timer, above the question so nothing overlaps it. */
+.quiz-top {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 14px;
+	flex: none;
+}
+
+.quiz-heading {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	text-align: center;
+}
+
+.quiz-title {
+	font-size: 40px;
+	font-weight: 900;
+	line-height: 1.15;
+	text-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+.teaser {
+	background: var(--accent);
+	color: #111;
+	font-size: 26px;
+	font-weight: 900;
+	padding: 8px 22px;
+	border-radius: 999px;
+	animation: pop-in 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) 0.1s both;
+}
+
+.teaser:empty {
+	display: none;
 }
 
 .question-label {
@@ -164,7 +276,7 @@ html, body {
 	background: var(--card);
 	border: 2px solid rgba(255, 255, 255, 0.25);
 	border-radius: 28px;
-	padding: 34px;
+	padding: 28px 32px;
 	font-size: 44px;
 	font-weight: 700;
 	line-height: 1.35;
@@ -175,7 +287,7 @@ html, body {
 	list-style: none;
 	display: flex;
 	flex-direction: column;
-	gap: 20px;
+	gap: 16px;
 }
 
 .options li {
@@ -185,10 +297,16 @@ html, body {
 	background: rgba(0, 0, 0, 0.28);
 	border: 2px solid rgba(255, 255, 255, 0.2);
 	border-radius: 22px;
-	padding: 22px 26px;
+	padding: 16px 26px;
 	font-size: 36px;
 	font-weight: 600;
-	transition: all 0.4s ease;
+	transition: background 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease, opacity 0.4s ease;
+	animation: slide-in 0.3s cubic-bezier(0.2, 1.3, 0.4, 1) calc(var(--i, 0) * 0.08s) both;
+}
+
+@keyframes slide-in {
+	from { opacity: 0; transform: translateX(-120px); }
+	to { opacity: 1; transform: none; }
 }
 
 .options li .label {
@@ -206,24 +324,51 @@ html, body {
 .options li.correct {
 	background: #1f9d55;
 	border-color: #9ff5c2;
-	transform: scale(1.04);
 	box-shadow: 0 0 40px rgba(46, 204, 113, 0.7);
+	animation: correct-pop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) both, glow 1.2s ease-in-out 0.6s infinite alternate;
 }
 
-.options li.dim {
+.options li.correct .label {
+	background: #fff;
+	color: #1f9d55;
+}
+
+.options li.wrong {
 	opacity: 0.35;
+	animation: shake 0.45s ease-in-out both;
+}
+
+@keyframes correct-pop {
+	0% { transform: scale(1); }
+	50% { transform: scale(1.1); }
+	100% { transform: scale(1.04); }
+}
+
+@keyframes glow {
+	from { box-shadow: 0 0 24px rgba(46, 204, 113, 0.5); }
+	to { box-shadow: 0 0 56px rgba(46, 204, 113, 0.95); }
+}
+
+@keyframes shake {
+	0%, 100% { transform: none; opacity: 1; }
+	20% { transform: translateX(-12px); }
+	40% { transform: translateX(10px); }
+	60% { transform: translateX(-6px); }
+	80% { transform: translateX(4px); }
+	100% { opacity: 0.35; }
 }
 
 .timer {
-	align-self: center;
 	position: relative;
-	width: 170px;
-	height: 170px;
-	display: none;
+	flex: none;
+	width: 130px;
+	height: 130px;
+	transition: opacity 0.3s ease;
 }
 
-.timer.active {
-	display: block;
+/* After the reveal the drained timer stays in place, faded, so the layout does not jump. */
+.timer.done {
+	opacity: 0.35;
 }
 
 .timer svg {
@@ -242,11 +387,14 @@ html, body {
 }
 
 .timer .ring {
-	stroke: var(--accent);
+	stroke: #2ecc71;
 	stroke-linecap: round;
 	stroke-dasharray: 327;
 	stroke-dashoffset: 0;
 }
+
+.timer[data-level="warn"] .ring { stroke: #ffc233; }
+.timer[data-level="urgent"] .ring { stroke: #ff4040; }
 
 .timer span {
 	position: absolute;
@@ -254,23 +402,55 @@ html, body {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	font-size: 72px;
+	font-size: 60px;
 	font-weight: 900;
+	transition: color 0.3s ease;
 }
 
-.explanation {
-	display: none;
-	background: rgba(0, 0, 0, 0.35);
-	border-left: 8px solid var(--accent);
-	border-radius: 18px;
-	padding: 24px 28px;
-	font-size: 32px;
-	line-height: 1.4;
+.timer[data-level="urgent"] span {
+	color: #ff6b6b;
 }
 
-.explanation.active {
-	display: block;
-	animation: fade-in 0.5s ease-out;
+.timer.beat span {
+	animation: beat 0.5s ease-out;
+}
+
+.timer.beat[data-level="urgent"] span {
+	animation: beat 0.5s ease-out, jitter 0.5s linear;
+}
+
+@keyframes beat {
+	0% { transform: scale(1.45); }
+	100% { transform: scale(1); }
+}
+
+@keyframes jitter {
+	0%, 100% { translate: 0; }
+	25% { translate: -6px 2px; }
+	50% { translate: 5px -3px; }
+	75% { translate: -3px 3px; }
+}
+
+.confetti {
+	position: absolute;
+	left: 50%;
+	top: 52%;
+	z-index: 3;
+	pointer-events: none;
+}
+
+.confetti span {
+	position: absolute;
+	width: 14px;
+	height: 22px;
+	border-radius: 3px;
+	animation: confetti 1.8s cubic-bezier(0.1, 0.8, 0.3, 1) both;
+}
+
+@keyframes confetti {
+	0% { transform: translate(0, 0) rotate(0) scale(0.4); opacity: 1; }
+	70% { opacity: 1; }
+	100% { transform: translate(var(--dx), calc(var(--dy) + 420px)) rotate(var(--spin)) scale(1); opacity: 0; }
 }
 
 .overlays {
@@ -298,8 +478,29 @@ html, body {
 }
 
 #quiz:has(.media:not(:empty)) {
-	gap: 16px;
-	padding-top: 0;
+	gap: 14px;
+}
+
+/* With a picture the name and a smaller timer share one row to leave room for it. */
+#quiz:has(.media:not(:empty)) .quiz-top {
+	flex-direction: row;
+	justify-content: space-between;
+	gap: 20px;
+}
+
+#quiz:has(.media:not(:empty)) .quiz-heading {
+	align-items: flex-start;
+	text-align: left;
+	gap: 6px;
+}
+
+#quiz:has(.media:not(:empty)) .quiz-title {
+	font-size: 32px;
+}
+
+#quiz:has(.media:not(:empty)) .teaser {
+	font-size: 22px;
+	padding: 6px 16px;
 }
 
 #quiz:has(.media:not(:empty)) .question-label {
@@ -326,17 +527,12 @@ html, body {
 }
 
 #quiz:has(.media:not(:empty)) .timer {
-	width: 120px;
-	height: 120px;
+	width: 96px;
+	height: 96px;
 }
 
 #quiz:has(.media:not(:empty)) .timer span {
-	font-size: 52px;
-}
-
-#quiz:has(.media:not(:empty)) .explanation {
-	font-size: 26px;
-	padding: 16px 22px;
+	font-size: 44px;
 }
 
 .end-marker {

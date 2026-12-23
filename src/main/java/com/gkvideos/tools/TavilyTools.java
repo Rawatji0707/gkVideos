@@ -53,19 +53,28 @@ public class TavilyTools {
 		return props;
 	}
 
+	public List<SearchHit> searchBasic(String query, int maxResults) {
+		return search(query, maxResults, false, "basic");
+	}
+
 	public List<SearchHit> search(String query, int maxResults, boolean news) {
+		return search(query, maxResults, news, props.searchDepth());
+	}
+
+	public List<SearchHit> search(String query, int maxResults, boolean news, String depth) {
 		if (!enabled()) {
 			throw new IllegalStateException("TAVILY_API_KEY is not set");
 		}
 		int limit = Math.max(1, Math.min(maxResults, props.maxResults()));
-		String source = news ? "news pre-search" : "model webSearch tool";
+		String searchDepth = depth == null || depth.isBlank() ? props.searchDepth() : depth;
+		String source = news ? "news pre-search" : "Tavily (" + searchDepth + ")";
 		TavilyResponse response;
 		try {
 			response = restClient.post()
 				.uri("/search")
 				.header("Authorization", "Bearer " + props.apiKey())
 				.contentType(MediaType.APPLICATION_JSON)
-				.body(Map.of("query", query, "max_results", limit, "search_depth", "basic", "topic",
+				.body(Map.of("query", query, "max_results", limit, "search_depth", searchDepth, "topic",
 						news ? "news" : "general", "include_answer", false))
 				.retrieve()
 				.body(TavilyResponse.class);

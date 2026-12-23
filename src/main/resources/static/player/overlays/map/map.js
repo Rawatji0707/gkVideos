@@ -130,13 +130,10 @@
 		const frame = document.createElement('div');
 		frame.className = 'map-frame';
 		frame.append(await drawMap(scene, CARD));
-		const note = document.createElement('div');
-		note.className = 'map-note';
-		note.textContent = segment.question.explanation || '';
 		const credit = document.createElement('div');
 		credit.className = 'map-credit';
 		credit.textContent = scene.attribution;
-		root.append(title, frame, note, credit);
+		root.append(title, frame, credit);
 		return root;
 	}
 

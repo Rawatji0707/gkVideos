@@ -43,9 +43,13 @@ public class MapConfig {
 	}
 
 	@Bean
-	MapTimelineEnricher mapTimelineEnricher(MapDataService data, PlaceSource places, GeoLocator locator,
-			MapProperties props) {
-		return new MapTimelineEnricher(data, places, locator, props);
+	MapSuggester mapSuggester(MapDataService data, PlaceSource places, GeoLocator locator) {
+		return new MapSuggester(data, places, locator);
+	}
+
+	@Bean
+	MapTimelineEnricher mapTimelineEnricher(MapDataService data, GeoLocator locator, MapProperties props) {
+		return new MapTimelineEnricher(data, locator, props);
 	}
 
 	@Bean

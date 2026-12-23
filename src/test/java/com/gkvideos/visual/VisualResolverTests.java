@@ -120,6 +120,28 @@ class VisualResolverTests {
 	}
 
 	@Test
+	void selfContainedQuestionKeepsWorkingWithoutAMissingPicture() {
+		VisualProvider empty = new VisualProvider() {
+			public String id() {
+				return "commons";
+			}
+
+			public String capability() {
+				return "test";
+			}
+
+			public Optional<Visual> resolve(VisualRequest request) {
+				return Optional.empty();
+			}
+		};
+		GkQuestion standAlone = question("Which Indian state has the largest area?", "Rajasthan",
+				visual("commons", "Rajasthan", "identify"));
+		VisualResolver.Resolution kept = resolver(empty).resolve(standAlone, english);
+		assertThat(kept.accepted()).isTrue();
+		assertThat(kept.question().visual()).isNull();
+	}
+
+	@Test
 	void questionThatNamesItsOwnAnswerIsRejected() {
 		GkQuestion q = question("Is Brazil the highlighted country?", "Brazil", visual("map", "Brazil", "identify"));
 		assertThat(resolver(tool("map", "pd")).resolve(q, english).problem()).contains("names its own answer");

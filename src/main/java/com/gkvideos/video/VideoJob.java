@@ -23,6 +23,10 @@ public class VideoJob {
 
 	private volatile List<GkQuestion> questions = List.of();
 
+	private volatile String sources = "";
+
+	private volatile boolean approved;
+
 	private volatile String videoUrl;
 
 	private volatile String error;
@@ -33,28 +37,66 @@ public class VideoJob {
 	}
 
 	public void progress(String message) {
-		emit(new JobEvent("progress", message, null, Instant.now()));
+		emit(new JobEvent("progress", message, null, null, Instant.now()));
 	}
 
 	public void running() {
 		status = Status.RUNNING;
 	}
 
+	/** Shows the candidate questions and waits for the user to pick, revise or approve them. */
+	public void review(List<GkQuestion> candidates, String message) {
+		this.questions = List.copyOf(candidates);
+		this.status = Status.AWAITING_REVIEW;
+		emit(new JobEvent("review", message, null, this.questions, Instant.now()));
+	}
+
+	/** Moves a job out of review; false when it is not waiting for review, for example after a double click. */
+	public synchronized boolean leaveReview() {
+		if (status != Status.AWAITING_REVIEW) {
+			return false;
+		}
+		status = Status.RUNNING;
+		return true;
+	}
+
+	/** Leaves review for good: the questions are final and the video is being made. */
+	public synchronized boolean approve(List<GkQuestion> chosen) {
+		if (!leaveReview()) {
+			return false;
+		}
+		this.questions = List.copyOf(chosen);
+		this.approved = true;
+		return true;
+	}
+
+	/** True once the user approved the questions; the job no longer takes review changes. */
+	public boolean approved() {
+		return approved;
+	}
+
 	public void done(String videoUrl) {
 		this.videoUrl = videoUrl;
 		this.status = Status.DONE;
-		emit(new JobEvent("done", "Your video is ready", videoUrl, Instant.now()));
+		emit(new JobEvent("done", "Your video is ready", videoUrl, null, Instant.now()));
 	}
 
 	public void failed(String error) {
 		this.error = error;
 		this.status = Status.FAILED;
-		emit(new JobEvent("error", error, null, Instant.now()));
+		emit(new JobEvent("error", error, null, null, Instant.now()));
 	}
 
 	/** Replays earlier events to the listener, then delivers new ones as they happen. */
-	public synchronized void subscribe(Consumer<JobEvent> listener) {
-		events.forEach(listener);
+	public void subscribe(Consumer<JobEvent> listener) {
+		subscribe(listener, true);
+	}
+
+	/** With {@code replay} false the listener only receives events from now on. */
+	public synchronized void subscribe(Consumer<JobEvent> listener, boolean replay) {
+		if (replay) {
+			events.forEach(listener);
+		}
 		listeners.add(listener);
 	}
 
@@ -98,12 +140,22 @@ public class VideoJob {
 		this.timeline = timeline;
 	}
 
+	/** The candidates while the job is in review, then the questions chosen for the video. */
 	public List<GkQuestion> questions() {
 		return questions;
 	}
 
 	public void questions(List<GkQuestion> questions) {
 		this.questions = List.copyOf(questions);
+	}
+
+	/** Web search results the questions were written from, reused when they are revised. */
+	public String sources() {
+		return sources;
+	}
+
+	public void sources(String sources) {
+		this.sources = sources == null ? "" : sources;
 	}
 
 	public String videoUrl() {
@@ -120,11 +172,12 @@ public class VideoJob {
 
 	public enum Status {
 
-		QUEUED, RUNNING, DONE, FAILED
+		QUEUED, RUNNING, AWAITING_REVIEW, DONE, FAILED
 
 	}
 
-	public record JobEvent(String type, String message, String videoUrl, Instant at) {
+	/** {@code questions} is set only on review events. */
+	public record JobEvent(String type, String message, String videoUrl, List<GkQuestion> questions, Instant at) {
 	}
 
 }

@@ -15,7 +15,10 @@ import com.gkvideos.video.Timeline;
 import com.gkvideos.video.TimelineEnricher;
 import com.gkvideos.video.VideoRequest;
 
-/** Adds a map reveal to answers whose subject is a real place, holding the answer a little longer. */
+/**
+ * Adds a map reveal to the answers whose map the user approved in review, holding the answer a
+ * little longer. Questions without an approved {@link GkQuestion#answerMap()} get no map.
+ */
 public class MapTimelineEnricher implements TimelineEnricher {
 
 	private static final Logger log = LoggerFactory.getLogger(MapTimelineEnricher.class);
@@ -24,15 +27,12 @@ public class MapTimelineEnricher implements TimelineEnricher {
 
 	private final MapDataService data;
 
-	private final PlaceSource places;
-
 	private final GeoLocator locator;
 
 	private final MapProperties props;
 
-	public MapTimelineEnricher(MapDataService data, PlaceSource places, GeoLocator locator, MapProperties props) {
+	public MapTimelineEnricher(MapDataService data, GeoLocator locator, MapProperties props) {
 		this.data = data;
-		this.places = places;
 		this.locator = locator;
 		this.props = props;
 	}
@@ -44,19 +44,24 @@ public class MapTimelineEnricher implements TimelineEnricher {
 
 	@Override
 	public Timeline enrich(VideoRequest request, Timeline timeline, Consumer<String> progress) {
+		Map<Integer, PlaceQuery> queries = new LinkedHashMap<>();
+		for (Timeline.Segment segment : timeline.segments()) {
+			GkQuestion q = segment.question();
+			if (segment.type() == Timeline.Type.QUESTION && q != null && q.answerMap() != null) {
+				PlaceQuery query = MapSuggester.toQuery(q.answerMap());
+				if (query != null) {
+					queries.put(segment.number(), query);
+				}
+			}
+		}
+		if (queries.isEmpty()) {
+			return timeline;
+		}
 		if (!data.ready()) {
 			log.info("Map data is {} — skipping maps for this video", data.state());
 			return timeline;
 		}
-		List<GkQuestion> questions = timeline.segments().stream()
-			.filter(s -> s.type() == Timeline.Type.QUESTION)
-			.map(Timeline.Segment::question)
-			.toList();
-		if (questions.isEmpty()) {
-			return timeline;
-		}
-		progress.accept("Finding places to show on maps");
-		Map<Integer, PlaceQuery> queries = pick(request, questions);
+		progress.accept("Adding " + queries.size() + (queries.size() == 1 ? " approved map" : " approved maps"));
 		Map<Integer, MapScene> scenes = new LinkedHashMap<>();
 		queries.forEach((number, query) -> locate(query, request.hindi()).ifPresentOrElse(scene -> {
 			scenes.put(number, scene);
@@ -71,24 +76,6 @@ public class MapTimelineEnricher implements TimelineEnricher {
 			segments.add(scene == null ? segment : segment.withOverlay(PLUGIN, scene, props.holdMs()));
 		}
 		return timeline.withSegments(segments).withPlugin(PLUGIN);
-	}
-
-	private Map<Integer, PlaceQuery> pick(VideoRequest request, List<GkQuestion> questions) {
-		try {
-			return places.places(request, questions);
-		}
-		catch (RuntimeException ex) {
-			log.warn("Place picking failed ({}); matching answers against the local map data instead",
-					ex.getMessage());
-			Map<Integer, PlaceQuery> fallback = new LinkedHashMap<>();
-			if (request.hindi()) {
-				return fallback;
-			}
-			for (int i = 0; i < questions.size(); i++) {
-				fallback.put(i + 1, new PlaceQuery(PlaceKind.ANY, questions.get(i).answer(), List.of(), null));
-			}
-			return fallback;
-		}
 	}
 
 	private Optional<MapScene> locate(PlaceQuery query, boolean hindi) {

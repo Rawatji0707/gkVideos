@@ -84,6 +84,10 @@ public class VisualResolver {
 		if (VideoRequest.VISUALS_ON.equals(request.visuals())) {
 			text.append("The user asked for pictures: give every question a picture if at all possible.\n");
 		}
+		else {
+			text.append("Most questions need no picture: leave visual null for self-contained text questions,"
+					+ " and use role \"identify\" only when the question asks what is shown or highlighted.\n");
+		}
 		return text.toString();
 	}
 
@@ -99,11 +103,12 @@ public class VisualResolver {
 		if (!active(request)) {
 			return Resolution.ok(question.withVisual(null));
 		}
-		boolean required = visual.identify();
+		boolean explicitIdentify = visual.identify();
 		if (showsUnnamedAnswer(visual, question, request.hindi())) {
 			visual = visual.withRole(QuestionVisual.IDENTIFY);
 		}
-		String problem = check(visual, question, request.hindi());
+		String checkProblem = check(visual, question, request.hindi());
+		String problem = checkProblem;
 		if (problem == null) {
 			VisualProvider provider = providers.get(visual.provider().strip().toLowerCase(Locale.ROOT));
 			Optional<Visual> made;
@@ -125,12 +130,30 @@ public class VisualResolver {
 			problem = made.isPresent() ? "the picture of \"" + visual.subject() + "\" is not free to use"
 					: "the " + provider.id() + " tool has no picture of \"" + visual.subject() + "\"";
 		}
+		boolean required = explicitIdentify
+				&& (checkProblem != null || refersToPicture(question.question(), request.hindi()));
 		if (required) {
 			log.info("Question \"{}\" dropped: {}", question.question(), problem);
 			return Resolution.rejected("\"" + question.question() + "\": " + problem);
 		}
 		log.info("Picture for \"{}\" skipped: {}", question.question(), problem);
 		return Resolution.ok(question.withVisual(null), "Picture skipped: " + problem);
+	}
+
+	/** True when the question wording cannot make sense without seeing the picture. */
+	static boolean refersToPicture(String questionText, boolean hindi) {
+		if (hindi) {
+			return true;
+		}
+		String lower = " " + normalize(questionText) + " ";
+		for (String cue : List.of("shown", "pictured", "highlighted", "identify", "this flag", "this map",
+				"this monument", "this image", "this picture", "this photo", "on the map", "in the picture",
+				"in the image", "whose flag")) {
+			if (lower.contains(" " + cue + " ")) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

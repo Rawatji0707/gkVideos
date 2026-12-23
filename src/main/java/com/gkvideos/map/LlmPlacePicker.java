@@ -94,15 +94,23 @@ public class LlmPlacePicker implements PlaceSource {
 	}
 
 	private static final String SYSTEM = """
-			You add maps to a quiz video. For each question whose answer (or the main subject of the
-			question) is a real place that can be shown on a world map, return one entry:
+			You suggest maps for a quiz video; a person approves each suggestion. A map is shown with the
+			answer. Suggest one when the answer is a country, state, city, river or landmark, or when the
+			question asks where a place is. Examples:
+			- "What is the capital of Australia?" answer Canberra: suggest city Canberra.
+			- "Which is the longest river in the world?" answer Nile: suggest river Nile.
+			- "Which country has the longest coastline?" answer Canada: suggest country Canada.
+			- "Who was the first Prime Minister of India?" answer Nehru: no map, the answer is a person.
+			Never suggest a map when the answer is a person, date, number, animal, food, book or
+			organisation, even if the question names a place.
+			For each question that should get a map, return one entry:
 			- number: the question number
 			- kind: one of country, state, city, river, landmark
 			- name: the place's common English name exactly as written in the question, answer or explanation
 			- altNames: other English spellings (for example Ganga and Ganges), may be empty
 			- country: the English name of the country it is in (or the country itself)
-			Skip questions about people, dates, numbers, organisations or anything without one clear place.
-			It is fine to return no entries. Never invent places that are not in the text.
+			Skip anything without one clear place. It is fine, and common, to return no entries.
+			Never invent places that are not in the text.
 			""";
 
 	public record Picks(List<Pick> places) {
