@@ -1,0 +1,8 @@
+{"type":"FeatureCollection","name":"rivers","features":[
+{"type":"Feature","properties":{"featurecla":"River","name":"Ganges","name_en":"Ganges","rivernum":7},
+ "geometry":{"type":"LineString","coordinates":[[78.0,30.0],[80.0,27.0],[83.0,25.5]]}},
+{"type":"Feature","properties":{"featurecla":"River","name":"Ganges","name_en":"Ganges","rivernum":7},
+ "geometry":{"type":"MultiLineString","coordinates":[[[83.0,25.5],[86.0,25.0],[88.5,22.0]]]}},
+{"type":"Feature","properties":{"featurecla":"Lake Centerline","name":"Some Lake","rivernum":9},
+ "geometry":{"type":"LineString","coordinates":[[10.0,10.0],[11.0,11.0]]}}
+]}

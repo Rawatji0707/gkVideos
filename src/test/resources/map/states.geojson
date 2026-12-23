@@ -1,0 +1,8 @@
+{"type":"FeatureCollection","name":"states","features":[
+{"type":"Feature","bbox":[74.8,8.2,77.4,12.8],"properties":{"adm1_code":"IND-2051","name":"Kerala","name_en":"Kerala","name_hi":"केरल","name_alt":"Keralam|Malabar","adm0_a3":"IND","latitude":10.4,"longitude":76.4},
+ "geometry":{"type":"Polygon","coordinates":[[[74.8,8.2],[77.4,8.2],[77.4,12.8],[74.8,12.8],[74.8,8.2]]]}},
+{"type":"Feature","bbox":[81.3,17.8,87.5,22.6],"properties":{"adm1_code":"IND-3681","name":"Odisha","name_en":"Odisha","name_hi":"ओड़िशा","name_alt":"Orissa","adm0_a3":"IND","latitude":20.5,"longitude":84.4},
+ "geometry":{"type":"Polygon","coordinates":[[[81.3,17.8],[87.5,17.8],[87.5,22.6],[81.3,22.6],[81.3,17.8]]]}},
+{"type":"Feature","bbox":[76.8,28.4,77.4,28.9],"properties":{"adm1_code":"IND-2969","name":"New Delhi","name_en":"New Delhi","name_hi":"","name_alt":"","adm0_a3":"IND","latitude":28.6,"longitude":77.1},
+ "geometry":{"type":"Polygon","coordinates":[[[76.8,28.4],[77.4,28.4],[77.4,28.9],[76.8,28.9],[76.8,28.4]]]}}
+]}

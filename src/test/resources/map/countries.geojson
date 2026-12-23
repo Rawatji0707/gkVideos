@@ -1,0 +1,8 @@
+{"type":"FeatureCollection","name":"countries","features":[
+{"type":"Feature","bbox":[68.0,8.0,97.0,35.0],"properties":{"ADM0_A3":"IND","NAME":"India","NAME_EN":"India","NAME_LONG":"Republic of India","NAME_HI":"भारत","LABEL_X":79.0,"LABEL_Y":22.0,"POP_EST":1400000000},
+ "geometry":{"type":"Polygon","coordinates":[[[68.0,8.0],[97.0,8.0],[97.0,35.0],[68.0,35.0],[68.0,8.0]]]}},
+{"type":"Feature","bbox":[61.0,24.0,77.0,37.0],"properties":{"ADM0_A3":"PAK","NAME":"Pakistan","NAME_EN":"Pakistan","NAME_HI":"पाकिस्तान","LABEL_X":69.0,"LABEL_Y":30.0,"POP_EST":230000000},
+ "geometry":{"type":"Polygon","coordinates":[[[61.0,24.0],[67.9,24.0],[67.9,37.0],[61.0,37.0],[61.0,24.0]]]}},
+{"type":"Feature","bbox":[-10.0,49.0,2.0,59.0],"properties":{"ADM0_A3":"GBR","NAME":"United Kingdom","NAME_EN":"United Kingdom","NAME_HI":null,"POP_EST":67000000},
+ "geometry":{"type":"Polygon","coordinates":[[[-10.0,49.0],[2.0,49.0],[2.0,59.0],[-10.0,59.0],[-10.0,49.0]]]}}
+]}

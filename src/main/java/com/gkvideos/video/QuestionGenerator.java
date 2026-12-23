@@ -28,6 +28,7 @@ import com.gkvideos.agent.ToolPolicy;
 import com.gkvideos.config.LlmRouter;
 import com.gkvideos.tools.TavilyTools;
 import com.gkvideos.tools.WebSearchLog;
+import com.gkvideos.visual.VisualResolver;
 
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
@@ -46,6 +47,10 @@ public class QuestionGenerator {
 	private static final int MAX_ATTEMPTS = 3;
 
 	private static final Pattern OPTION_PREFIX = Pattern.compile("^\\(?[A-Da-d][).:\\-]\\s+");
+
+	private static final Pattern ABOUT_SOURCES = Pattern.compile(
+			"(?i)(\\baccording to (the )?(sources?|articles?|website|page|text)\\b|\\bthe (sources|article|website|web ?page)\\b"
+					+ "|\\b(in|of|on|from) the [\\w\\s'-]{0,50}\\b(app|website|article)\\b)");
 
 	private static final BeanOutputConverter<DraftSet> FORMAT = new BeanOutputConverter<>(DraftSet.class);
 
@@ -70,11 +75,15 @@ public class QuestionGenerator {
 
 	private final WebSearchLog searchLog;
 
-	public QuestionGenerator(LlmRouter router, AgentLoop agentLoop, TavilyTools tavily, WebSearchLog searchLog) {
+	private final VisualResolver visuals;
+
+	public QuestionGenerator(LlmRouter router, AgentLoop agentLoop, TavilyTools tavily, WebSearchLog searchLog,
+			VisualResolver visuals) {
 		this.router = router;
 		this.agentLoop = agentLoop;
 		this.tavily = tavily;
 		this.searchLog = searchLog;
+		this.visuals = visuals;
 	}
 
 	/** Returns numbered raw search results ([S1], [S2], ...), or an empty string without Tavily. */
@@ -100,7 +109,10 @@ public class QuestionGenerator {
 		String system = """
 				You plan web searches for a general knowledge quiz. Call webSearch once or twice with
 				different, specific queries that find the topic's key facts: people and their roles,
-				dates, places and numbers. Do not answer from memory. When the searches are done, reply DONE.""";
+				dates, places and numbers. Do not answer from memory. When the searches are done, reply DONE.
+				Words like maps, flags, pictures, photos or images describe how the quiz looks, not what it
+				is about: for "maps of countries" search facts about the countries themselves (location,
+				neighbours, capitals, size), never websites or apps that sell or list maps.""";
 		List<TavilyTools.SearchHit> hits = router.callRoute("research", route -> {
 			CollectingSearch search = new CollectingSearch(tavily);
 			ToolPolicy policy = ToolPolicy.builder()
@@ -158,11 +170,12 @@ public class QuestionGenerator {
 			int needed = request.questionCount() - accepted.size();
 			progress.accept("Writing " + needed + " questions (attempt " + attempt + ")");
 			String prompt = userPrompt(request, needed, sources, accepted, feedback) + "\n" + FORMAT.getFormat();
+			String system = systemPrompt(request, sourceCount > 0) + visuals.promptRules(request);
 			List<String> problems = new ArrayList<>();
 			DraftSet set;
 			try {
-				set = router.call("questions", client -> parse(
-						client.prompt().system(systemPrompt(request, sourceCount > 0)).user(prompt).call().content()));
+				set = router.call("questions",
+						client -> parse(client.prompt().system(system).user(prompt).call().content()));
 			}
 			catch (RuntimeException ex) {
 				log.warn("Question attempt {} could not be parsed: {}", attempt, ex.getMessage());
@@ -170,17 +183,39 @@ public class QuestionGenerator {
 				set = null;
 			}
 			List<GkQuestion> drafted = new ArrayList<>();
+			List<GkQuestion> pictured = new ArrayList<>();
 			for (GkQuestion q : validate(set, problems)) {
-				if (accepted.stream().anyMatch(a -> normalize(a.question()).equals(normalize(q.question())))) {
+				List<GkQuestion> earlier = new ArrayList<>(accepted);
+				earlier.addAll(drafted);
+				if (earlier.stream().anyMatch(a -> normalize(a.question()).equals(normalize(q.question())))) {
 					problems.add("\"" + q.question() + "\" was already used");
 				}
+				else if (earlier.stream().anyMatch(a -> normalize(a.answer()).equals(normalize(q.answer())))) {
+					problems.add("\"" + q.question() + "\": " + q.answer()
+							+ " is already the answer to another question; ask about something else");
+				}
 				else {
-					drafted.add(q);
+					VisualResolver.Resolution resolution = visuals.resolve(q, request);
+					if (resolution.note() != null) {
+						progress.accept(resolution.note());
+					}
+					if (resolution.accepted()) {
+						drafted.add(resolution.question());
+						if (q.visual() != null && q.visual().identify() && resolution.question().hasPicture()) {
+							pictured.add(resolution.question());
+						}
+					}
+					else {
+						problems.add(resolution.problem());
+					}
 				}
 			}
-			if (sourceCount > 0 && !drafted.isEmpty()) {
-				progress.accept("Checking " + drafted.size() + " answers against the sources");
-				drafted = verify(sources, drafted, attempt, problems);
+			// A question written to ask what its picture shows takes its answer from the picture tool.
+			List<GkQuestion> toVerify = drafted.stream().filter(q -> !pictured.contains(q)).toList();
+			if (sourceCount > 0 && !toVerify.isEmpty()) {
+				progress.accept("Checking " + toVerify.size() + " answers against the sources");
+				List<GkQuestion> verified = verify(sources, toVerify, attempt, problems);
+				drafted = drafted.stream().filter(q -> pictured.contains(q) || verified.contains(q)).toList();
 			}
 			accepted.addAll(drafted.subList(0, Math.min(drafted.size(), needed)));
 			feedback = problems;
@@ -289,6 +324,8 @@ public class QuestionGenerator {
 				- correctAnswer is the correct option, copied exactly from options.
 				- explanation states the correct answer in one sentence.
 				- Question at most %d characters, each option at most %d, explanation at most %d characters.
+				- Ask about the topic itself, never about the SOURCES, websites, apps or articles
+				  (no "according to ..." or "in the ... app").
 				- Do not repeat questions.
 				- %s
 				- %s
@@ -387,6 +424,10 @@ public class QuestionGenerator {
 				problems.add("question " + number + " is a duplicate");
 				continue;
 			}
+			if (ABOUT_SOURCES.matcher(q.question()).find()) {
+				problems.add("question " + number + " is about the sources; ask about the topic itself");
+				continue;
+			}
 			String explanation = q.explanation() == null ? "" : q.explanation().strip();
 			String conflict = explanationConflict(options, answerIndex, explanation);
 			if (conflict != null) {
@@ -397,9 +438,20 @@ public class QuestionGenerator {
 			if (explanation.length() > GkQuestion.MAX_EXPLANATION_CHARS + 60) {
 				explanation = explanation.substring(0, GkQuestion.MAX_EXPLANATION_CHARS) + "...";
 			}
-			valid.add(new GkQuestion(q.question().strip(), options, answerIndex, explanation));
+			valid.add(new GkQuestion(q.question().strip(), options, answerIndex, explanation, visual(q.visual())));
 		}
 		return valid;
+	}
+
+	private static QuestionVisual visual(DraftVisual draft) {
+		if (draft == null || draft.provider() == null || draft.provider().isBlank()
+				|| "null".equalsIgnoreCase(draft.provider().strip()) || draft.subject() == null
+				|| draft.subject().isBlank()) {
+			return null;
+		}
+		String role = draft.role() == null ? QuestionVisual.CONTEXT : draft.role().strip().toLowerCase(Locale.ROOT);
+		return new QuestionVisual(draft.provider().strip(), draft.subject().strip(), role, draft.kind(),
+				draft.country(), null);
 	}
 
 	/** Finds the option an answer refers to: exact text, a letter A-D, or one unique partial match. */
@@ -458,7 +510,16 @@ public class QuestionGenerator {
 
 	/** A question as the model writes it; the answer is text so code can find its position. */
 	public record DraftQuestion(String question, List<String> options, String correctAnswer, String explanation,
-			String source) {
+			String source, DraftVisual visual) {
+
+		public DraftQuestion(String question, List<String> options, String correctAnswer, String explanation,
+				String source) {
+			this(question, options, correctAnswer, explanation, source, null);
+		}
+	}
+
+	/** Optional picture; null when the question has none. */
+	public record DraftVisual(String provider, String subject, String role, String kind, String country) {
 	}
 
 	public record DraftSet(List<DraftQuestion> questions) {

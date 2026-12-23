@@ -1,0 +1,21 @@
+{"batchcomplete":true,"query":{"pages":[
+ {"pageid":3,"ns":6,"title":"File:Taj Mahal sunset.jpg","index":2,"imagerepository":"local","imageinfo":[{
+   "thumburl":"https://upload.wikimedia.org/thumb/taj-sunset-800.jpg","thumbwidth":800,"thumbheight":533,
+   "url":"https://upload.wikimedia.org/taj-sunset.jpg","width":4000,"height":2667,"mime":"image/jpeg",
+   "descriptionurl":"https://commons.wikimedia.org/wiki/File:Taj_Mahal_sunset.jpg",
+   "extmetadata":{"License":{"value":"cc-by-sa-4.0"},"LicenseShortName":{"value":"CC BY-SA 4.0"},
+     "Artist":{"value":"<a href=\"//commons.wikimedia.org/wiki/User:Someone\">Someone</a>"}}}]},
+ {"pageid":2,"ns":6,"title":"File:Taj Mahal 1900.jpg","index":1,"imagerepository":"local","imageinfo":[{
+   "thumburl":"https://upload.wikimedia.org/thumb/taj-1900-800.jpg","thumbwidth":800,"thumbheight":600,
+   "url":"https://upload.wikimedia.org/taj-1900.jpg","width":1600,"height":1200,"mime":"image/jpeg",
+   "descriptionurl":"https://commons.wikimedia.org/wiki/File:Taj_Mahal_1900.jpg",
+   "extmetadata":{"License":{"value":"pd"},"LicenseShortName":{"value":"Public domain"},
+     "Artist":{"value":"Unknown author&nbsp;"}}}]},
+ {"ns":6,"title":"File:Taj Mahal.svg","missing":true},
+ {"pageid":4,"ns":6,"title":"File:Agra Fort.jpg","index":3,"imagerepository":"local","imageinfo":[{
+   "thumburl":"https://upload.wikimedia.org/thumb/agra-800.jpg","thumbwidth":800,"thumbheight":600,
+   "url":"https://upload.wikimedia.org/agra.jpg","width":1600,"height":1200,"mime":"image/jpeg",
+   "descriptionurl":"https://commons.wikimedia.org/wiki/File:Agra_Fort.jpg",
+   "extmetadata":{"License":{"value":"cc0"},"LicenseShortName":{"value":"CC0"},"Artist":{"value":"A"},
+     "NonFree":{"value":"true"}}}]}
+]}}

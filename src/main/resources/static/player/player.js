@@ -1,7 +1,89 @@
 const LABELS = ['A', 'B', 'C', 'D'];
 const RING_LENGTH = 327;
+const PLUGIN_NAME = /^[a-z0-9-]+$/;
+const PLUGIN_PREPARE_MS = 20000;
 
 const $ = (id) => document.getElementById(id);
+
+/*
+ * Overlay plugins live in overlays/<name>/<name>.js and call GkPlayer.registerOverlay with
+ * { prepare(timeline), show(data, context), hide(context) }. The timeline lists the plugins a
+ * video needs. Each segment's "overlays" maps a key to data; the plugin is data.plugin or the key
+ * itself. An overlay stays up while consecutive segments carry the same data, and is hidden when
+ * it changes or disappears. A plugin that fails to load or prepare is dropped.
+ */
+const overlays = new Map();
+const active = new Map();
+window.GkPlayer = {
+	registerOverlay(name, plugin) {
+		overlays.set(name, plugin);
+	}
+};
+
+function loadPlugin(name) {
+	if (!PLUGIN_NAME.test(name)) {
+		return Promise.reject(new Error(`Invalid plugin name ${name}`));
+	}
+	const css = document.createElement('link');
+	css.rel = 'stylesheet';
+	css.href = `overlays/${name}/${name}.css`;
+	document.head.appendChild(css);
+	return new Promise((resolve, reject) => {
+		const script = document.createElement('script');
+		script.src = `overlays/${name}/${name}.js`;
+		script.onload = resolve;
+		script.onerror = () => reject(new Error(`Could not load plugin ${name}`));
+		document.head.appendChild(script);
+	});
+}
+
+function withTimeout(promise, ms, what) {
+	return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(`${what} timed out`)), ms))]);
+}
+
+async function preparePlugins(timeline) {
+	for (const name of timeline.plugins || []) {
+		try {
+			await loadPlugin(name);
+			const plugin = overlays.get(name);
+			if (plugin && plugin.prepare) {
+				await withTimeout(Promise.resolve(plugin.prepare(timeline)), PLUGIN_PREPARE_MS, `Plugin ${name}`);
+			}
+		} catch (error) {
+			console.warn(error);
+			overlays.delete(name);
+		}
+	}
+}
+
+function pluginFor(key, data) {
+	return overlays.get(data && data.plugin ? data.plugin : key);
+}
+
+function safely(action) {
+	try {
+		action();
+	} catch (error) {
+		console.warn(error);
+	}
+}
+
+function applyOverlays(next, context) {
+	for (const [key, entry] of [...active]) {
+		if (!(key in next) || JSON.stringify(next[key]) !== entry.json) {
+			active.delete(key);
+			if (entry.plugin.hide) safely(() => entry.plugin.hide({ ...context, key }));
+		}
+	}
+	for (const [key, data] of Object.entries(next)) {
+		const plugin = pluginFor(key, data);
+		if (!plugin || active.has(key)) {
+			continue;
+		}
+		active.set(key, { plugin, json: JSON.stringify(data) });
+		safely(() => plugin.show(data, { ...context, key }));
+	}
+}
 
 async function loadTimeline() {
 	const jobId = new URLSearchParams(location.search).get('job');
@@ -82,6 +164,7 @@ function play(timeline) {
 	let at = 0;
 	for (const segment of timeline.segments) {
 		setTimeout(() => {
+			applyOverlays(segment.overlays || {}, { segment, timeline, hi, root: $('overlays'), slot: $('media') });
 			switch (segment.type) {
 				case 'INTRO':
 					$('progress').textContent = '';
@@ -108,16 +191,27 @@ function play(timeline) {
 		}, at);
 		at += segment.durationMs;
 	}
-	setTimeout(() => { $('end').textContent = timeline.endMarker; }, at);
+	setTimeout(() => {
+		applyOverlays({}, { timeline, hi, root: $('overlays'), slot: $('media') });
+		$('end').textContent = timeline.endMarker;
+	}, at);
 }
 
-loadTimeline().then((timeline) => {
-	$('start').addEventListener('click', () => {
+const ready = loadTimeline().then(async (timeline) => {
+	await preparePlugins(timeline);
+	return timeline;
+});
+
+// Listen immediately; the recording stays black until the timeline and plugins are ready.
+$('start').addEventListener('click', () => {
+	ready.then((timeline) => {
 		$('start').classList.add('hidden');
 		$('stage').classList.remove('hidden');
 		play(timeline);
-	}, { once: true });
-}).catch((error) => {
+	});
+}, { once: true });
+
+ready.catch((error) => {
 	document.body.style.color = '#f66';
 	document.body.textContent = error.message;
 });

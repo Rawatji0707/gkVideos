@@ -62,6 +62,8 @@ public class ChatController {
 			- difficulty: easy, medium or hard
 			- currentAffairs: true only when the user asks for recent news or current affairs
 			- theme: one of ocean, sunset, forest, galaxy, royal
+			- visuals: "on" when the user wants pictures, images, maps or flags shown in the questions
+			  (for example a map quiz or a flag quiz); "off" when the user wants questions only or no pictures
 			Earlier messages are context; a short reply such as "Hindi" or "space" answers the
 			assistant's previous question.""";
 
@@ -163,9 +165,14 @@ public class ChatController {
 			return "ठीक है! " + request.topic() + " पर " + request.questionCount() + " प्रश्नों ("
 					+ request.difficulty() + ") का हिंदी वीडियो बना रहा हूँ। प्रगति यहाँ दिखेगी।";
 		}
+		String pictures = switch (request.visuals()) {
+			case VideoRequest.VISUALS_ON -> " with pictures";
+			case VideoRequest.VISUALS_OFF -> " without pictures";
+			default -> "";
+		};
 		return "Great! Making a " + request.questionCount() + "-question " + request.difficulty() + " quiz on "
 				+ request.topic() + " in English" + (request.currentAffairs() ? " with current affairs" : "")
-				+ ". I'll post progress here.";
+				+ pictures + ". I'll post progress here.";
 	}
 
 	static Details parse(String reply) {
@@ -232,9 +239,9 @@ public class ChatController {
 
 	/** Video details stated so far; null means not stated. */
 	public record Details(String topic, Integer questionCount, String language, String difficulty,
-			Boolean currentAffairs, String theme) {
+			Boolean currentAffairs, String theme, String visuals) {
 
-		static final Details EMPTY = new Details(null, null, null, null, null, null);
+		static final Details EMPTY = new Details(null, null, null, null, null, null, null);
 
 		public Details {
 			topic = blank(topic) ? null : topic.strip();
@@ -242,20 +249,23 @@ public class ChatController {
 					: language.toLowerCase().startsWith("en") ? "en" : null;
 			difficulty = blank(difficulty) ? null : difficulty;
 			theme = blank(theme) ? null : theme;
+			visuals = blank(visuals) ? null : visuals.strip().toLowerCase();
+			visuals = "on".equals(visuals) || "off".equals(visuals) ? visuals : null;
 		}
 
 		Details merge(Details newer) {
 			return new Details(pick(newer.topic, topic), pick(newer.questionCount, questionCount),
 					pick(newer.language, language), pick(newer.difficulty, difficulty),
-					pick(newer.currentAffairs, currentAffairs), pick(newer.theme, theme));
+					pick(newer.currentAffairs, currentAffairs), pick(newer.theme, theme),
+					pick(newer.visuals, visuals));
 		}
 
 		Details withLanguage(String value) {
-			return new Details(topic, questionCount, value, difficulty, currentAffairs, theme);
+			return new Details(topic, questionCount, value, difficulty, currentAffairs, theme, visuals);
 		}
 
 		VideoRequest toRequest() {
-			return new VideoRequest(topic, questionCount, language, difficulty, currentAffairs, theme);
+			return new VideoRequest(topic, questionCount, language, difficulty, currentAffairs, theme, visuals);
 		}
 
 		private static <T> T pick(T preferred, T fallback) {

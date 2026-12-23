@@ -65,7 +65,7 @@ public class TtsService {
 
 		long total = segments.stream().mapToLong(Timeline.Segment::durationMs).sum();
 		return new Timeline(jobId, title, request.language(), request.theme(), props.render().width(),
-				props.render().height(), Timeline.END_MARKER, segments, total);
+				props.render().height(), Timeline.END_MARKER, segments, total, List.of());
 	}
 
 	private Timeline.Segment spoken(Timeline.Type type, int number, GkQuestion question, String text, String speech,

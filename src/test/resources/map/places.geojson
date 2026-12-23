@@ -1,0 +1,10 @@
+{"type":"FeatureCollection","name":"places","features":[
+{"type":"Feature","properties":{"ne_id":101,"name":"New Delhi","nameascii":"New Delhi","featurecla":"Admin-0 capital","adm0_a3":"IND","longitude":77.2,"latitude":28.6,"pop_max":21000000},
+ "geometry":{"type":"Point","coordinates":[77.2,28.6]}},
+{"type":"Feature","properties":{"ne_id":102,"name":"Hyderabad","nameascii":"Hyderabad","featurecla":"Admin-1 capital","adm0_a3":"IND","longitude":78.5,"latitude":17.4,"pop_max":9000000},
+ "geometry":{"type":"Point","coordinates":[78.5,17.4]}},
+{"type":"Feature","properties":{"ne_id":103,"name":"Hyderabad","nameascii":"Hyderabad","featurecla":"Populated place","adm0_a3":"PAK","longitude":68.4,"latitude":25.4,"pop_max":19000000},
+ "geometry":{"type":"Point","coordinates":[68.4,25.4]}},
+{"type":"Feature","properties":{"ne_id":104,"name":"Mumbai","nameascii":"Mumbai","namealt":"Bombay","featurecla":"Admin-1 capital","adm0_a3":"IND","longitude":72.8,"latitude":19.0,"pop_max":18000000},
+ "geometry":{"type":"Point","coordinates":[72.8,19.0]}}
+]}

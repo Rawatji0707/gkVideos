@@ -1,0 +1,40 @@
+{
+  "datasets": [
+    {
+      "id": "countries",
+      "file": "natural-earth/ne_10m_admin_0_countries_ind.geojson",
+      "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_0_countries_ind.geojson",
+      "sha256": "3e67a5a6ddeff3247ca8400cd2514fd4a5ac6e5432823b25d610a7028597d45f",
+      "bytes": 13242091,
+      "license": "Public domain (Natural Earth)",
+      "note": "Country borders as seen from India (point-of-view edition)"
+    },
+    {
+      "id": "states",
+      "file": "natural-earth/ne_10m_admin_1_states_provinces.geojson",
+      "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_1_states_provinces.geojson",
+      "sha256": "22d0e3ad85eb3e27f17cabf8ba2d50e554fbc27a87796ff891d958185da62fb5",
+      "bytes": 40726851,
+      "license": "Public domain (Natural Earth)",
+      "note": "States and provinces of every country"
+    },
+    {
+      "id": "rivers",
+      "file": "natural-earth/ne_10m_rivers_lake_centerlines.geojson",
+      "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_rivers_lake_centerlines.geojson",
+      "sha256": "bb854a900ecbd3b408df46d5e16e3e0f974ba55993f9d8b5c26e855273c0905a",
+      "bytes": 7307743,
+      "license": "Public domain (Natural Earth)",
+      "note": "Major rivers"
+    },
+    {
+      "id": "places",
+      "file": "natural-earth/ne_10m_populated_places_simple.geojson",
+      "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_populated_places_simple.geojson",
+      "sha256": "fd3fa867a320cbd5c5b6bb5bc550afeec2939fb2cef688e508007282a55ac42f",
+      "bytes": 4932147,
+      "license": "Public domain (Natural Earth)",
+      "note": "Cities and capitals"
+    }
+  ]
+}

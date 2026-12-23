@@ -91,6 +91,12 @@ public class WebSearchLog {
 					.append(o == q.answerIndex() ? "   <-- model's answer" : "").append('\n');
 			}
 			entry.append("    Explanation: ").append(q.explanation()).append('\n');
+			if (q.hasPicture()) {
+				entry.append("    Picture    : ").append(q.visual().provider()).append(" \"")
+					.append(q.visual().subject()).append("\" (").append(q.visual().role()).append(", licence ")
+					.append(q.visual().resolved().licence()).append(") ")
+					.append(q.visual().resolved().attribution()).append('\n');
+			}
 		}
 		append(entry);
 	}
