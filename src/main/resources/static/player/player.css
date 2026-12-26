@@ -38,15 +38,15 @@ html, body {
 	background: linear-gradient(160deg, var(--bg1), var(--bg2));
 	--bg1: #0f2027;
 	--bg2: #2c5364;
-	--accent: #ffd166;
+	--accent: #5cc8ff;
 	--card: rgba(255, 255, 255, 0.12);
 }
 
 #stage.theme-ocean { --bg1: #0f2027; --bg2: #2c5364; --accent: #4fd1ff; }
-#stage.theme-sunset { --bg1: #ff512f; --bg2: #8e2de2; --accent: #ffe259; }
+#stage.theme-sunset { --bg1: #ff512f; --bg2: #8e2de2; --accent: #7ee7ff; }
 #stage.theme-forest { --bg1: #0b3d2e; --bg2: #3f8f5f; --accent: #c6f68d; }
 #stage.theme-galaxy { --bg1: #0f0c29; --bg2: #5b2a86; --accent: #f5a3ff; }
-#stage.theme-royal { --bg1: #141e30; --bg2: #243b55; --accent: #ffd166; }
+#stage.theme-royal { --bg1: #141e30; --bg2: #243b55; --accent: #5cc8ff; }
 
 .bubbles span {
 	position: absolute;
@@ -167,7 +167,7 @@ html, body {
 
 .scene {
 	position: absolute;
-	inset: 140px 48px 80px;
+	inset: 112px 48px 80px;
 	display: none;
 	flex-direction: column;
 	z-index: 2;
@@ -204,6 +204,21 @@ html, body {
 	animation: pulse 1.6s ease-in-out infinite;
 }
 
+/* The channel badge (player/logo.png) replaces the "?" on the end card; without the file the "?" stays. */
+.outro-logo {
+	width: 300px;
+	height: 300px;
+	border-radius: 50%;
+	object-fit: cover;
+	box-shadow: 0 0 60px rgba(255, 209, 102, 0.35);
+	animation: pulse 1.6s ease-in-out infinite;
+}
+
+#outro:has(.outro-logo:not(.missing)) .outro-icon,
+.channel-logo.missing {
+	display: none;
+}
+
 @keyframes pulse {
 	50% { transform: scale(1.08); }
 }
@@ -215,7 +230,75 @@ html, body {
 }
 
 #outro .hook {
+	max-width: 600px;
+	border-radius: 28px;
+	font-size: 34px;
+	line-height: 1.25;
 	animation: pop-in 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) 0.1s both, wiggle 1.6s ease-in-out 0.6s infinite;
+}
+
+/* Opening line from the pasted quiz, over the title and timer for the first seconds. */
+.hook-line {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	padding: 12px 24px;
+	border-radius: 28px;
+	background: var(--accent);
+	color: #111;
+	text-align: center;
+	box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+	z-index: 3;
+	overflow: hidden;
+}
+
+.hook-line.shown,
+.hook-line.leaving {
+	display: flex;
+}
+
+.hook-line.shown {
+	animation: pop-in 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.hook-line.leaving {
+	opacity: 0;
+	transform: scale(0.9);
+	transition: opacity 0.35s ease-in, transform 0.35s ease-in;
+}
+
+#hook-text {
+	font-size: 44px;
+	font-weight: 900;
+	line-height: 1.2;
+}
+
+/* Mid-video like banner along the bottom edge, below the quiz area. */
+.like {
+	position: absolute;
+	left: 50%;
+	bottom: 18px;
+	transform: translate(-50%, 30px);
+	white-space: nowrap;
+	background: rgba(0, 0, 0, 0.55);
+	border: 2px solid var(--accent);
+	color: #fff;
+	font-size: 28px;
+	font-weight: 800;
+	padding: 10px 26px;
+	border-radius: 999px;
+	opacity: 0;
+	z-index: 5;
+	transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.like.shown {
+	opacity: 1;
+	transform: translate(-50%, 0);
 }
 
 .question-label.final {
@@ -235,6 +318,16 @@ html, body {
 	align-items: center;
 	gap: 14px;
 	flex: none;
+}
+
+/* After the reveal the title and drained timer collapse, at the same pace as the wrong options fold, so the
+   question and the answer glide up together and leave the room below for the picture and the fact. The
+   height is animated from its measured value (set by the player). */
+#quiz.revealed .quiz-top {
+	overflow: hidden;
+	opacity: 0;
+	margin-bottom: -22px;
+	transition: height 0.3s ease-in, opacity 0.2s ease-in, margin-bottom 0.3s ease-in;
 }
 
 .quiz-heading {
@@ -270,6 +363,8 @@ html, body {
 	color: var(--accent);
 	font-size: 34px;
 	font-weight: 800;
+	max-height: 60px;
+	transition: max-height 0.3s ease-in, opacity 0.2s ease-in, margin-bottom 0.3s ease-in;
 }
 
 .question {
@@ -281,6 +376,37 @@ html, body {
 	font-weight: 700;
 	line-height: 1.35;
 	backdrop-filter: blur(6px);
+	transition: font-size 0.3s ease-in, padding 0.3s ease-in;
+}
+
+/* The question has been read by the reveal, so its label folds away and the card tightens as it moves up,
+   giving the picture more room. */
+#quiz.revealed .question-label {
+	overflow: hidden;
+	max-height: 0;
+	opacity: 0;
+	margin-bottom: -22px;
+}
+
+#quiz.revealed .question {
+	font-size: 36px;
+	padding: 18px 26px;
+}
+
+/* While the question is read aloud: words still to come are dimmed, the spoken word glows in the accent
+   colour and words already read are bright. Only colour changes, so the text never reflows. */
+.question.reading .w {
+	color: rgba(255, 255, 255, 0.5);
+	transition: color 0.18s ease, text-shadow 0.18s ease;
+}
+
+.question.reading .w.now {
+	color: var(--accent);
+	text-shadow: 0 0 18px var(--accent), 0 0 4px rgba(0, 0, 0, 0.4);
+}
+
+.question.reading .w.read {
+	color: #fff;
 }
 
 .options {
@@ -358,6 +484,137 @@ html, body {
 	100% { opacity: 0.35; }
 }
 
+/* Once the answer has been seen the wrong options fold away to make room for the fact card. */
+.options.folded li.wrong {
+	overflow: hidden;
+	animation: fold 0.3s ease-in both;
+}
+
+@keyframes fold {
+	from { opacity: 0.35; max-height: 160px; }
+	to { opacity: 0; max-height: 0; margin-top: -16px; padding-top: 0; padding-bottom: 0; border-width: 0; }
+}
+
+.fact {
+	position: relative;
+	display: none;
+	flex: none;
+	flex-direction: column;
+	gap: 12px;
+	background: var(--card);
+	border: 2px solid rgba(255, 255, 255, 0.25);
+	border-left: 6px solid var(--accent);
+	border-radius: 24px;
+	padding: 22px 28px;
+	backdrop-filter: blur(6px);
+}
+
+.fact.shown {
+	display: flex;
+	animation: fade-in 0.4s ease-out both;
+}
+
+.fact-body {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+}
+
+/* The picture of the answer starts whole over a blurred, darkened copy of itself that fills the frame, then
+   slowly pushes in (its edges are cropped as it grows) while the answer is on screen. */
+.fact-frame {
+	display: none;
+	position: relative;
+	overflow: hidden;
+	width: 100%;
+	border-radius: 18px;
+	background: rgba(0, 0, 0, 0.3);
+	flex: none;
+}
+
+.fact-backdrop {
+	position: absolute;
+	inset: -30px;
+	width: calc(100% + 60px);
+	height: calc(100% + 60px);
+	object-fit: cover;
+	filter: blur(18px) brightness(0.55) saturate(1.2);
+}
+
+.fact-picture {
+	position: relative;
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+
+.fact-frame.zooming .fact-picture {
+	animation: zoom-in var(--zoom-ms, 3000ms) cubic-bezier(0.25, 0.6, 0.3, 1) both;
+}
+
+@keyframes zoom-in {
+	from { transform: scale(1); }
+	to { transform: scale(1.15); }
+}
+
+/* Full width above "Did you know?" and the fact, or alone and taller when the answer has no fact. The
+   player grows these heights into the free room below (up to the picture's own shape) or lowers them when
+   the card would not fit. */
+.fact.with-picture {
+	padding: 16px 16px 20px;
+	gap: 16px;
+}
+
+.fact.with-picture .fact-frame {
+	display: block;
+	height: 360px;
+}
+
+.fact.with-picture .fact-body {
+	padding: 0 10px;
+}
+
+.fact:not(.with-picture):not(.picture-only) .fact-text {
+	font-size: 40px;
+}
+
+.fact.with-picture .fact-text {
+	font-size: 30px;
+}
+
+.fact.picture-only {
+	padding: 14px;
+	border-left-width: 2px;
+}
+
+.fact.picture-only .fact-body {
+	display: none;
+}
+
+.fact.picture-only .fact-frame {
+	display: block;
+	height: 480px;
+}
+
+.fact-head {
+	align-self: flex-start;
+	background: var(--accent);
+	color: #111;
+	font-size: 22px;
+	font-weight: 900;
+	letter-spacing: 1px;
+	padding: 6px 16px;
+	border-radius: 999px;
+}
+
+.fact-text {
+	font-size: 36px;
+	font-weight: 600;
+	line-height: 1.35;
+}
+
 .timer {
 	position: relative;
 	flex: none;
@@ -369,6 +626,41 @@ html, body {
 /* After the reveal the drained timer stays in place, faded, so the layout does not jump. */
 .timer.done {
 	opacity: 0.35;
+}
+
+/* Faint, softly blurred channel badge behind the ring while the timer is active; screen blend drops the
+   badge's dark background so only its light colours glow over the theme. */
+.timer-logo {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 270px;
+	height: 270px;
+	translate: -50% -50%;
+	border-radius: 50%;
+	object-fit: cover;
+	mix-blend-mode: screen;
+	filter: blur(2.5px);
+	opacity: 0.16;
+	scale: 0.95;
+	z-index: -1;
+	pointer-events: none;
+	transition: opacity 0.5s ease, scale 0.5s ease;
+}
+
+.timer.counting .timer-logo {
+	opacity: 0.28;
+	scale: 1;
+	animation: logo-breathe 2s ease-in-out infinite;
+}
+
+.timer.done .timer-logo {
+	opacity: 0;
+	scale: 0.92;
+}
+
+@keyframes logo-breathe {
+	50% { scale: 1.04; }
 }
 
 .timer svg {
@@ -526,9 +818,54 @@ html, body {
 	height: 50px;
 }
 
+#quiz:has(.media:not(:empty)) .options.folded li.wrong {
+	animation-name: fold-compact;
+}
+
+@keyframes fold-compact {
+	from { opacity: 0.35; max-height: 160px; }
+	to { opacity: 0; max-height: 0; margin-top: -12px; padding-top: 0; padding-bottom: 0; border-width: 0; }
+}
+
+#quiz:has(.media:not(:empty)) .fact {
+	padding: 16px 22px;
+	gap: 8px;
+}
+
+#quiz:has(.media:not(:empty)) .fact-head {
+	font-size: 20px;
+}
+
+#quiz:has(.media:not(:empty)) .fact-text {
+	font-size: 28px;
+}
+
+#quiz:has(.media:not(:empty)) .fact.with-picture .fact-frame {
+	height: 260px;
+}
+
+#quiz:has(.media:not(:empty)) .fact.picture-only .fact-frame {
+	height: 340px;
+}
+
+#quiz.revealed:has(.media:not(:empty)) .quiz-top,
+#quiz.revealed:has(.media:not(:empty)) .question-label {
+	margin-bottom: -14px;
+}
+
+#quiz.revealed:has(.media:not(:empty)) .question {
+	font-size: 30px;
+	padding: 16px 22px;
+}
+
 #quiz:has(.media:not(:empty)) .timer {
 	width: 96px;
 	height: 96px;
+}
+
+#quiz:has(.media:not(:empty)) .timer-logo {
+	width: 200px;
+	height: 200px;
 }
 
 #quiz:has(.media:not(:empty)) .timer span {

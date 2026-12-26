@@ -31,10 +31,10 @@ public class TtsService {
 	static final long QUESTION_PAD_MS = 300;
 
 	/** How long the revealed answer stays after it is spoken. */
-	static final long ANSWER_HOLD_MS = 500;
+	static final long ANSWER_HOLD_MS = 300;
 
-	/** Silent "comment your score" card at the end. */
-	static final long OUTRO_MS = 2000;
+	/** Silent "how many did you get right?" card at the end, long enough to read its two lines. */
+	static final long OUTRO_MS = 3500;
 
 	private final GkProperties props;
 
@@ -45,14 +45,42 @@ public class TtsService {
 		this.engines = engines;
 	}
 
+	/** A voice the user can pick on the review page. {@code reason} says why an unavailable one cannot be used. */
+	public record Voice(String name, String label, boolean available, boolean preferred, String reason,
+			List<VoiceOption> types) {
+	}
+
+	/** Every engine for the review page's voice choice; the one first in the configured route is preferred. */
+	public List<Voice> voices() {
+		List<TtsEngine> route = route();
+		String first = route.isEmpty() ? "" : route.get(0).name();
+		return engines.stream()
+			.sorted(java.util.Comparator.comparing((TtsEngine e) -> !e.name().equals(first)))
+			.map(e -> new Voice(e.name(), e.label(), e.available(), e.name().equals(first),
+					e.available() ? "" : e.unavailableReason(), e.voiceOptions()))
+			.toList();
+	}
+
 	public Timeline narrate(String jobId, Path jobDir, VideoRequest request, List<GkQuestion> questions,
 			Consumer<String> progress) {
-		List<TtsEngine> route = route();
+		return narrate(jobId, jobDir, request, questions, null, progress);
+	}
+
+	/** As above, with the voice engine the user picked; an unknown or unusable choice uses the configured route. */
+	public Timeline narrate(String jobId, Path jobDir, VideoRequest request, List<GkQuestion> questions,
+			String voice, Consumer<String> progress) {
+		return narrate(jobId, jobDir, request, questions, voice, null, progress);
+	}
+
+	/** As above, in the voice type picked on the review page; null keeps the engine default. */
+	public Timeline narrate(String jobId, Path jobDir, VideoRequest request, List<GkQuestion> questions,
+			String voice, VoiceType type, Consumer<String> progress) {
+		List<TtsEngine> route = route(voice, progress);
 		RuntimeException last = null;
 		for (TtsEngine engine : route) {
 			try {
 				progress.accept("Voice engine: " + engine.name());
-				return narrate(engine, jobId, jobDir, request, questions, progress);
+				return narrate(engine, jobId, jobDir, request, questions, type, progress);
 			}
 			catch (RuntimeException ex) {
 				last = ex;
@@ -62,6 +90,24 @@ public class TtsService {
 		}
 		throw new IllegalStateException("No voice engine worked (tried "
 				+ route.stream().map(TtsEngine::name).toList() + ")", last);
+	}
+
+	/**
+	 * The engine the user picked, with edge behind it in case it fails; without a usable pick, the configured
+	 * route.
+	 */
+	private List<TtsEngine> route(String voice, Consumer<String> progress) {
+		if (voice == null || voice.isBlank()) {
+			return route();
+		}
+		TtsEngine picked = engines.stream().filter(e -> e.name().equalsIgnoreCase(voice.strip())).findFirst().orElse(null);
+		if (picked == null || !picked.available()) {
+			progress.accept("Voice '" + voice.strip() + "' is not available, using the default");
+			return route();
+		}
+		List<TtsEngine> route = new ArrayList<>(List.of(picked));
+		engines.stream().filter(e -> e.name().equals("edge") && !route.contains(e)).findFirst().ifPresent(route::add);
+		return route;
 	}
 
 	/** The configured engines that are ready to use, in order; edge is the last resort if nothing else is. */
@@ -80,7 +126,7 @@ public class TtsService {
 	}
 
 	private Timeline narrate(TtsEngine engine, String jobId, Path jobDir, VideoRequest request,
-			List<GkQuestion> questions, Consumer<String> progress) {
+			List<GkQuestion> questions, VoiceType type, Consumer<String> progress) {
 		Path audioDir = jobDir.resolve("audio");
 		try {
 			Files.createDirectories(audioDir);
@@ -93,19 +139,19 @@ public class TtsService {
 
 		// No intro: viewers swipe within a second, so the video opens on question 1.
 		int seconds = props.render().countdownSeconds();
-		String title = hi ? request.topic() + " - GK क्विज़" : request.topic() + " - GK Quiz";
+		// The "GK QUIZ" pill already names the format, so the title is just the topic.
+		String title = request.topic();
 		for (int i = 0; i < questions.size(); i++) {
 			GkQuestion q = questions.get(i);
 			int number = i + 1;
 			progress.accept("Recording voice for question " + number + " of " + questions.size());
 			segments.add(spoken(engine, Timeline.Type.QUESTION, number, q, questionSpeech(q), hi,
-					audioDir.resolve("q" + number + "_question"), QUESTION_PAD_MS));
+					type, audioDir.resolve("q" + number + "_question"), QUESTION_PAD_MS));
 			segments.add(new Timeline.Segment(Timeline.Type.COUNTDOWN, number, q, null, seconds * 1000L, null));
-			segments.add(spoken(engine, Timeline.Type.ANSWER, number, q, answerSpeech(q), hi,
-					audioDir.resolve("q" + number + "_answer"), ANSWER_CHIME_MS + ANSWER_HOLD_MS));
+			segments.add(answer(engine, number, q, hi, type, audioDir.resolve("q" + number + "_answer")));
 		}
 		segments.add(new Timeline.Segment(Timeline.Type.OUTRO, 0, null,
-				hi ? "आपका स्कोर क्या है?" : "What's your score?", OUTRO_MS, null));
+				hi ? "आपके कितने जवाब सही हुए?" : "How many did you get right?", OUTRO_MS, null));
 
 		long total = segments.stream().mapToLong(Timeline.Segment::durationMs).sum();
 		return new Timeline(jobId, title, request.language(), request.theme(), props.render().width(),
@@ -113,9 +159,27 @@ public class TtsService {
 	}
 
 	private Timeline.Segment spoken(TtsEngine engine, Timeline.Type type, int number, GkQuestion question,
-			String speech, boolean hindi, Path basePath, long padMs) {
-		Path file = engine.synthesize(speech, hindi, basePath);
+			String speech, boolean hindi, VoiceType voiceType, Path basePath, long padMs) {
+		Path file = engine.synthesize(speech, hindi, voiceType, basePath);
 		return new Timeline.Segment(type, number, question, null, durationMs(file) + padMs, file.toString());
+	}
+
+	/**
+	 * The answer segment carries the silent caption as its text and stays until the caption has been read
+	 * and an approved answer picture has been seen.
+	 */
+	private Timeline.Segment answer(TtsEngine engine, int number, GkQuestion question, boolean hindi,
+			VoiceType type, Path basePath) {
+		Path file = engine.synthesize(answerSpeech(question), hindi, type, basePath);
+		String caption = question.caption();
+		boolean picture = question.answerPicture() != null;
+		long spoken = durationMs(file) + ANSWER_CHIME_MS + ANSWER_HOLD_MS;
+		long read = caption == null && !picture ? 0
+				: AnswerCaption.DELAY_MS
+						+ (caption == null ? AnswerCaption.MIN_READ_MS : AnswerCaption.readMs(caption))
+						+ (picture ? AnswerCaption.PICTURE_EXTRA_MS : 0);
+		return new Timeline.Segment(Timeline.Type.ANSWER, number, question, caption, Math.max(spoken, read),
+				file.toString());
 	}
 
 	long durationMs(Path file) {

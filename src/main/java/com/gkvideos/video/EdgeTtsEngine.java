@@ -28,13 +28,45 @@ class EdgeTtsEngine implements TtsEngine {
 	}
 
 	@Override
+	public String label() {
+		return "TTS (Edge voices, free)";
+	}
+
+	@Override
 	public boolean available() {
 		return true;
 	}
 
 	@Override
 	public Path synthesize(String text, boolean hindi, Path basePath) {
-		String voice = hindi ? props.hindiVoice() : props.englishVoice();
+		return synthesize(text, hindi, null, basePath);
+	}
+
+	/** British and Indian, each female and male; the first one is the default. */
+	@Override
+	public List<VoiceOption> voiceOptions() {
+		return List.of(new VoiceOption(VoiceType.BRITISH, VoiceType.FEMALE, "British female"),
+				new VoiceOption(VoiceType.BRITISH, VoiceType.MALE, "British male"),
+				new VoiceOption(VoiceType.INDIAN, VoiceType.FEMALE, "Indian female"),
+				new VoiceOption(VoiceType.INDIAN, VoiceType.MALE, "Indian male"));
+	}
+
+	/** The Edge voice name for a language and the picked type. */
+	String voiceFor(boolean hindi, VoiceType type) {
+		boolean male = type != null && type.male();
+		boolean british = type != null && type.british();
+		return hindi ? (male ? props.hindiMaleVoice() : props.hindiVoice())
+				: british ? (male ? props.britishMaleVoice() : props.britishVoice())
+				: (male ? props.englishMaleVoice() : props.englishVoice());
+	}
+
+	/**
+	 * Without a pick the configured Indian female voice is used, as before. The accent only matters for English;
+	 * Hindi has one voice per gender.
+	 */
+	@Override
+	public Path synthesize(String text, boolean hindi, VoiceType type, Path basePath) {
+		String voice = voiceFor(hindi, type);
 		Path file = basePath.resolveSibling(basePath.getFileName() + ".mp3");
 		try {
 			Path textFile = file.resolveSibling(file.getFileName() + ".txt");

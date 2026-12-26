@@ -1087,7 +1087,7 @@ public class QuestionGenerator {
 	}
 
 	/** Accepts {"questions": [...]}, a bare array, or a single question object. */
-	static DraftSet parse(String reply) {
+	public static DraftSet parse(String reply) {
 		return new DraftSet(parseList(reply, "questions", DraftQuestion.class));
 	}
 
@@ -1126,7 +1126,8 @@ public class QuestionGenerator {
 		return items;
 	}
 
-	static List<GkQuestion> validate(DraftSet set, List<String> problems) {
+	/** Checks drafts written by a model or imported from a paste; reasons for every rejected one go to problems. */
+	public static List<GkQuestion> validate(DraftSet set, List<String> problems) {
 		return validateWithSource(set, problems).stream().map(ValidatedDraft::question).toList();
 	}
 

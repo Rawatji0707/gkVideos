@@ -133,7 +133,14 @@
 		const credit = document.createElement('div');
 		credit.className = 'map-credit';
 		credit.textContent = scene.attribution;
-		root.append(title, frame, credit);
+		root.append(title, frame);
+		if (segment.text) {
+			const note = document.createElement('div');
+			note.className = 'map-note';
+			note.textContent = `\u{1F4A1} ${segment.text}`;
+			root.append(note);
+		}
+		root.append(credit);
 		return root;
 	}
 

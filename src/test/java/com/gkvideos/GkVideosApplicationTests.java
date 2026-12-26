@@ -10,6 +10,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.context.ApplicationContext;
+import org.springframework.http.HttpHeaders;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.gkvideos.config.LlmRouter;
 
@@ -56,6 +63,16 @@ class GkVideosApplicationTests {
 			assertThat(context.getBean(VisualResolver.class).providerIds()).containsExactlyInAnyOrder("map", "commons");
 			assertThat(context.containsBean("mapDataController")).isTrue();
 			assertThat(context.containsBean("commonsImageController")).isTrue();
+			assertThat(context.getBeansOfType(com.gkvideos.video.AnswerPictureSuggester.class)).hasSize(1);
+		}
+
+		@Test
+		void staticPlayerAssetsAlwaysRevalidateCache() throws Exception {
+			MockMvcBuilders.webAppContextSetup((WebApplicationContext) context)
+				.build()
+				.perform(get("/player/player.js"))
+				.andExpect(status().isOk())
+				.andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-cache"));
 		}
 
 	}
@@ -73,6 +90,7 @@ class GkVideosApplicationTests {
 			assertThat(context.getBeansOfType(VisualProvider.class)).isEmpty();
 			assertThat(context.containsBean("mapDataController")).isFalse();
 			assertThat(context.containsBean("commonsImageController")).isFalse();
+			assertThat(context.getBeansOfType(com.gkvideos.video.AnswerPictureSuggester.class)).isEmpty();
 		}
 
 	}

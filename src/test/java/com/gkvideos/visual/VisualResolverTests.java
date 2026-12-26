@@ -43,12 +43,45 @@ class VisualResolverTests {
 	}
 
 	@Test
-	void contextPictureOfTheAnswerBecomesAnUnlabelledPuzzle() {
-		GkQuestion q = question("Which country's flag shows a dragon?", "Bhutan",
-				visual("map", "Bhutan", "context"));
+	void contextPictureOfTheAnswerBecomesIdentifyWhenTheQuestionAsksWhatIsShown() {
+		GkQuestion q = question("Which country is highlighted on the map?", "Brazil",
+				visual("map", "Brazil", "context"));
 		VisualResolver.Resolution result = resolver(tool("map", "pd")).resolve(q, english);
 		assertThat(result.question().visual().identify()).isTrue();
 		assertThat(calls).singleElement().extracting(VisualRequest::identify).isEqualTo(true);
+	}
+
+	@Test
+	void contextPictureOfTheAnswerIsRemovedFromAnOrdinaryQuestion() {
+		GkQuestion q = question("Which country's flag shows a dragon?", "Bhutan",
+				visual("map", "Bhutan", "context"));
+		VisualResolver.Resolution result = resolver(tool("map", "pd")).resolve(q, english);
+		assertThat(result.accepted()).isTrue();
+		assertThat(result.question().visual()).isNull();
+		assertThat(calls).isEmpty();
+	}
+
+	@Test
+	void identifyPictureOfTheAnswerIsRemovedWhenTheQuestionDoesNotAskWhatIsShown() {
+		GkQuestion q = question("Which Indian state has the largest area?", "Rajasthan",
+				visual("map", "Rajasthan", "identify"));
+		VisualResolver.Resolution result = resolver(tool("map", "pd")).resolve(q, english);
+		assertThat(result.accepted()).isTrue();
+		assertThat(result.question().visual()).isNull();
+		assertThat(result.note()).contains("does not ask what is shown");
+		assertThat(calls).isEmpty();
+	}
+
+	@Test
+	void hindiIdentifyPictureNeedsAQuestionAboutThePicture() {
+		VideoRequest hindi = new VideoRequest("भारत", 3, "hi", null, null, "ocean");
+		VisualResolver resolver = resolver(tool("map", "pd"));
+		GkQuestion largest = question("क्षेत्रफल में भारत का सबसे बड़ा राज्य कौन सा है?", "राजस्थान",
+				visual("map", "Rajasthan", "identify"));
+		assertThat(resolver.resolve(largest, hindi).question().visual()).isNull();
+		GkQuestion highlighted = question("मानचित्र पर हाइलाइट किया गया राज्य कौन सा है?", "राजस्थान",
+				visual("map", "Rajasthan", "identify"));
+		assertThat(resolver.resolve(highlighted, hindi).question().hasPicture()).isTrue();
 	}
 
 	@Test

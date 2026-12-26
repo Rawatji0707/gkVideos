@@ -73,7 +73,7 @@ public class JobController {
 	public SseEmitter approve(@PathVariable String id, @RequestBody ApproveRequest request) {
 		VideoJob job = job(id);
 		return JobStreams.run(job, () -> jobService.approve(job, request.selected(), request.maps(),
-				request.pictures()));
+				request.pictures(), request.answerPictures(), request.voice(), request.accent(), request.gender()));
 	}
 
 	/** Drops candidates (0-based) and writes {@code add} new ones; streams until they are ready for review. */
@@ -85,7 +85,12 @@ public class JobController {
 				request.add() == null ? 0 : request.add(), request.instruction()));
 	}
 
-	public record ApproveRequest(List<Integer> selected, List<Integer> maps, List<Integer> pictures) {
+	public record ApproveRequest(List<Integer> selected, List<Integer> maps, List<Integer> pictures,
+			List<Integer> answerPictures, String voice, String accent, String gender) {
+
+		public ApproveRequest(List<Integer> selected, List<Integer> maps, List<Integer> pictures) {
+			this(selected, maps, pictures, null, null, null, null);
+		}
 	}
 
 	public record ReviseRequest(List<Integer> remove, Integer add, String instruction) {

@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 public class VideoJob {
 
@@ -25,7 +26,15 @@ public class VideoJob {
 
 	private volatile String sources = "";
 
+	private volatile String description;
+
 	private volatile boolean approved;
+
+	/** The voice engine the user picked at approval; null means the configured route. */
+	private volatile String voice;
+
+	/** The accent and gender picked at approval; null keeps the engine default. */
+	private volatile VoiceType voiceType;
 
 	private volatile String videoUrl;
 
@@ -60,6 +69,17 @@ public class VideoJob {
 		return true;
 	}
 
+	/** Changes one candidate (0-based) while in review; false when not in review or no such candidate. */
+	public synchronized boolean updateCandidate(int index, UnaryOperator<GkQuestion> change) {
+		if (status != Status.AWAITING_REVIEW || index < 0 || index >= questions.size()) {
+			return false;
+		}
+		List<GkQuestion> next = new ArrayList<>(questions);
+		next.set(index, change.apply(next.get(index)));
+		this.questions = List.copyOf(next);
+		return true;
+	}
+
 	/** Leaves review for good: the questions are final and the video is being made. */
 	public synchronized boolean approve(List<GkQuestion> chosen) {
 		if (!leaveReview()) {
@@ -68,6 +88,22 @@ public class VideoJob {
 		this.questions = List.copyOf(chosen);
 		this.approved = true;
 		return true;
+	}
+
+	public String voice() {
+		return voice;
+	}
+
+	public void voice(String voice) {
+		this.voice = voice == null || voice.isBlank() ? null : voice.strip();
+	}
+
+	public VoiceType voiceType() {
+		return voiceType;
+	}
+
+	public void voiceType(String accent, String gender) {
+		this.voiceType = VoiceType.of(accent, gender);
 	}
 
 	/** True once the user approved the questions; the job no longer takes review changes. */
@@ -156,6 +192,15 @@ public class VideoJob {
 
 	public void sources(String sources) {
 		this.sources = sources == null ? "" : sources;
+	}
+
+	/** The upload description that came with the quiz, or null; saved next to the finished video. */
+	public String description() {
+		return description;
+	}
+
+	public void description(String description) {
+		this.description = description == null || description.isBlank() ? null : description.strip();
 	}
 
 	public String videoUrl() {

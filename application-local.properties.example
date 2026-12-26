@@ -1,0 +1,13 @@
+# Copy to application-local.properties (git-ignored) and fill in your keys.
+
+# Groq (LLM); without it every step uses the local Ollama model
+spring.ai.openai.api-key=
+
+# Tavily (web search)
+gk.tavily.api-key=NA
+
+# Sarvam AI (voiceover)
+gk.tts.sarvam.api-key=NA
+
+# Voice engines in order: edge (free) or sarvam,edge
+gk.tts.routes=edge

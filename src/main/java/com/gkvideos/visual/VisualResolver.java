@@ -32,6 +32,10 @@ public class VisualResolver {
 	private static final Set<String> FILLER = Set.of("the", "and", "of", "in", "at", "on", "for", "with", "from",
 			"map", "flag", "photo", "picture", "image", "view");
 
+	private static final List<String> HINDI_PICTURE_CUES = List.of("दिखाया गया", "दिखाई गई", "दिखाए गए",
+			"चित्र में", "इस चित्र", "तस्वीर", "मानचित्र पर", "नक्शे पर", "नक़्शे पर", "हाइलाइट", "पहचानिए", "पहचानें",
+			"पहचानो", "इस झंडे", "यह झंडा", "इस स्मारक", "यह स्मारक");
+
 	private final Map<String, VisualProvider> providers = new LinkedHashMap<>();
 
 	private final VisualProperties props;
@@ -78,6 +82,9 @@ public class VisualResolver {
 				  question text must not name it. Such questions need no SOURCES because the picture shows
 				  the answer, so they suit topics like flags, maps and monuments.
 				- A picture of the correct answer is always role "identify", never "context".
+				- Use "identify" only when the question text itself asks what is shown, highlighted or
+				  pictured. An ordinary question like "Which Indian state has the largest area?" must never
+				  show the correct answer (no map of Rajasthan): use a context picture or visual null.
 				- role "context": the picture shows something named in the question and never the answer,
 				  for example "What is the capital of Assam?" with subject "Assam".
 				""");
@@ -103,7 +110,6 @@ public class VisualResolver {
 		if (!active(request)) {
 			return Resolution.ok(question.withVisual(null));
 		}
-		boolean explicitIdentify = visual.identify();
 		if (showsUnnamedAnswer(visual, question, request.hindi())) {
 			visual = visual.withRole(QuestionVisual.IDENTIFY);
 		}
@@ -130,8 +136,8 @@ public class VisualResolver {
 			problem = made.isPresent() ? "the picture of \"" + visual.subject() + "\" is not free to use"
 					: "the " + provider.id() + " tool has no picture of \"" + visual.subject() + "\"";
 		}
-		boolean required = explicitIdentify
-				&& (checkProblem != null || refersToPicture(question.question(), request.hindi()));
+		// Only a question that asks about its picture needs it; any other question stays, without the picture.
+		boolean required = visual.identify() && refersToPicture(question.question(), request.hindi());
 		if (required) {
 			log.info("Question \"{}\" dropped: {}", question.question(), problem);
 			return Resolution.rejected("\"" + question.question() + "\": " + problem);
@@ -142,13 +148,14 @@ public class VisualResolver {
 
 	/** True when the question wording cannot make sense without seeing the picture. */
 	static boolean refersToPicture(String questionText, boolean hindi) {
-		if (hindi) {
-			return true;
-		}
 		String lower = " " + normalize(questionText) + " ";
+		if (hindi) {
+			// Hindi words take suffixes (दिखाया, दिखाई), so these match anywhere.
+			return HINDI_PICTURE_CUES.stream().anyMatch(lower::contains);
+		}
 		for (String cue : List.of("shown", "pictured", "highlighted", "identify", "this flag", "this map",
 				"this monument", "this image", "this picture", "this photo", "on the map", "in the picture",
-				"in the image", "whose flag")) {
+				"in the image", "flag is this", "is this flag", "monument is this", "place is this")) {
 			if (lower.contains(" " + cue + " ")) {
 				return true;
 			}
@@ -157,11 +164,11 @@ public class VisualResolver {
 	}
 
 	/**
-	 * Small models often call a picture of the answer "context". Shown unlabelled it still works
-	 * as a puzzle, as long as the question does not name the answer.
+	 * Small models often call a picture of the answer "context". That is only an identify picture when the
+	 * question asks what is shown; on any other question it would reveal the answer, so check() removes it.
 	 */
 	private static boolean showsUnnamedAnswer(QuestionVisual visual, GkQuestion question, boolean hindi) {
-		if (hindi || visual.identify() || visual.subject() == null) {
+		if (hindi || visual.identify() || visual.subject() == null || !refersToPicture(question.question(), false)) {
 			return false;
 		}
 		String answer = normalize(question.answer());
@@ -177,6 +184,9 @@ public class VisualResolver {
 		}
 		if (!QuestionVisual.IDENTIFY.equals(visual.role()) && !QuestionVisual.CONTEXT.equals(visual.role())) {
 			return "picture role must be identify or context";
+		}
+		if (visual.identify() && !refersToPicture(question.question(), hindi)) {
+			return "the picture shows the answer but the question does not ask what is shown";
 		}
 		if (hindi) {
 			// Hindi text cannot be compared with the English subject; the tools still check that it exists.

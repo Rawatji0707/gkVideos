@@ -1,10 +1,10 @@
 package com.gkvideos.video;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
@@ -49,10 +49,14 @@ public class VideoJobService implements DisposableBean {
 
 	private final List<AnswerMapSuggester> mapSuggesters;
 
+	private final List<AnswerPictureSuggester> pictureSuggesters;
+
 	public VideoJobService(JobStore jobStore, QuestionGenerator questionGenerator, TtsService ttsService,
 			RenderAgent renderAgent, FfmpegComposer composer, GkProperties props,
-			ObjectProvider<TimelineEnricher> enrichers, ObjectProvider<AnswerMapSuggester> mapSuggesters) {
+			ObjectProvider<TimelineEnricher> enrichers, ObjectProvider<AnswerMapSuggester> mapSuggesters,
+			ObjectProvider<AnswerPictureSuggester> pictureSuggesters) {
 		this.mapSuggesters = mapSuggesters.orderedStream().toList();
+		this.pictureSuggesters = pictureSuggesters.orderedStream().toList();
 		this.jobStore = jobStore;
 		this.questionGenerator = questionGenerator;
 		this.ttsService = ttsService;
@@ -111,6 +115,33 @@ public class VideoJobService implements DisposableBean {
 	}
 
 	/**
+	 * Starts a job from questions the user already has (for example pasted from another chatbot):
+	 * research and question writing are skipped and the questions go straight to review.
+	 */
+	public VideoJob submitImported(VideoRequest request, List<GkQuestion> questions, String note) {
+		return submitImported(request, questions, note, null);
+	}
+
+	/** As above; a non-blank {@code description} is saved next to the video for the upload. */
+	public VideoJob submitImported(VideoRequest request, List<GkQuestion> questions, String note,
+			String description) {
+		if (questions == null || questions.isEmpty()) {
+			throw new IllegalArgumentException("No questions to import");
+		}
+		VideoJob job = jobStore.create(request);
+		job.description(description);
+		job.progress("Imported " + questions.size() + " questions on " + request.topic() + " ("
+				+ (request.hindi() ? "Hindi" : "English") + "), skipping research and question writing");
+		worker.submit(() -> inJob(job, () -> {
+			List<GkQuestion> candidates = suggestPictures(request,
+					suggestMaps(request, questions, job::progress), job::progress);
+			String hint = reviewHint(request, candidates.size());
+			job.review(candidates, note == null || note.isBlank() ? hint : note.strip() + " " + hint);
+		}));
+		return job;
+	}
+
+	/**
 	 * Drops the candidates at the given positions (0-based) and writes {@code add} new ones,
 	 * following {@code instruction} when it is not blank.
 	 */
@@ -136,7 +167,8 @@ public class VideoJobService implements DisposableBean {
 				return;
 			}
 			List<GkQuestion> next = new ArrayList<>(kept);
-			next.addAll(suggestMaps(job.request(), added, job::progress));
+			next.addAll(suggestPictures(job.request(), suggestMaps(job.request(), added, job::progress),
+					job::progress));
 			String message = (dropped.isEmpty() ? "" : "Removed " + dropped.size() + ". ")
 					+ (add > 0 ? "Added " + added.size() + " new. " : "") + reviewHint(job.request(), next.size());
 			job.review(next, message);
@@ -148,39 +180,110 @@ public class VideoJobService implements DisposableBean {
 	 * optional picture is only kept when its candidate is in {@code maps} or {@code pictures}.
 	 */
 	public void approve(VideoJob job, List<Integer> selected, List<Integer> maps, List<Integer> pictures) {
-		List<GkQuestion> chosen = choose(withExtras(job.questions(), maps, pictures), selected);
+		approve(job, selected, maps, pictures, null);
+	}
+
+	/** As above; an answer picture is only kept when its candidate is in {@code answerPictures}. */
+	public void approve(VideoJob job, List<Integer> selected, List<Integer> maps, List<Integer> pictures,
+			List<Integer> answerPictures) {
+		approve(job, selected, maps, pictures, answerPictures, null);
+	}
+
+	/** As above, voiced by the engine named in {@code voice} (null or blank for the configured default). */
+	public void approve(VideoJob job, List<Integer> selected, List<Integer> maps, List<Integer> pictures,
+			List<Integer> answerPictures, String voice) {
+		approve(job, selected, maps, pictures, answerPictures, voice, null, null);
+	}
+
+	/** As above, in the given accent ("british" or "indian") and gender ("female" or "male"); null for the default. */
+	public void approve(VideoJob job, List<Integer> selected, List<Integer> maps, List<Integer> pictures,
+			List<Integer> answerPictures, String voice, String accent, String gender) {
+		List<GkQuestion> chosen = choose(withExtras(job.questions(), maps, pictures, answerPictures), selected);
 		if (chosen.isEmpty()) {
 			throw new IllegalArgumentException("Select at least one question");
 		}
 		if (!job.approve(chosen)) {
 			throw new IllegalStateException("The questions are not waiting for review");
 		}
+		job.voice(voice);
+		job.voiceType(accent, gender);
 		job.progress("Making the video with " + chosen.size() + " questions");
 		worker.submit(() -> inJob(job, () -> produce(job, chosen)));
 	}
 
-	/** The candidates at the given positions, without duplicates, easiest first. */
+	/**
+	 * Sets the user's own picture (already stored by {@link PictureUploads}) as the answer picture of the
+	 * candidate at {@code index}, replacing any suggested one. Like a suggestion, it is only used when ticked.
+	 */
+	public AnswerPicture useUploadedPicture(VideoJob job, int index, String uploadName) {
+		List<GkQuestion> candidates = job.questions();
+		if (index < 0 || index >= candidates.size()) {
+			throw new IllegalArgumentException("There is no question " + (index + 1));
+		}
+		AnswerPicture picture = new AnswerPicture(candidates.get(index).answer(), PictureUploads.url(uploadName),
+				AnswerPicture.OWN, "Uploaded by you");
+		if (!job.updateCandidate(index, q -> q.withAnswerPicture(picture))) {
+			throw new IllegalStateException("The questions are not waiting for review");
+		}
+		log.info("Job {}: question {} uses the uploaded picture {}", job.id(), index + 1, uploadName);
+		return picture;
+	}
+
+	/** The candidates at the given positions, without duplicates, in the order the user chose them. */
 	static List<GkQuestion> choose(List<GkQuestion> candidates, List<Integer> selected) {
-		List<GkQuestion> chosen = new ArrayList<>(selected == null ? List.of()
+		return selected == null ? List.of()
 				: selected.stream().distinct().filter(i -> i != null && i >= 0 && i < candidates.size())
-					.map(candidates::get).toList());
-		chosen.sort(Comparator.comparingInt(GkQuestion::difficultyRank));
-		return chosen;
+					.map(candidates::get).toList();
 	}
 
 	/** Drops every suggested map and optional picture the user did not approve. */
 	static List<GkQuestion> withExtras(List<GkQuestion> candidates, List<Integer> maps, List<Integer> pictures) {
+		return withExtras(candidates, maps, pictures, null);
+	}
+
+	/** As above, also dropping answer pictures that were not kept; an approved map takes the place of a picture. */
+	static List<GkQuestion> withExtras(List<GkQuestion> candidates, List<Integer> maps, List<Integer> pictures,
+			List<Integer> answerPictures) {
 		List<GkQuestion> result = new ArrayList<>();
 		for (int i = 0; i < candidates.size(); i++) {
 			GkQuestion q = candidates.get(i);
 			if (q.answerMap() != null && (maps == null || !maps.contains(i))) {
 				q = q.withAnswerMap(null);
 			}
+			if (q.answerPicture() != null
+					&& (q.answerMap() != null || answerPictures == null || !answerPictures.contains(i))) {
+				q = q.withAnswerPicture(null);
+			}
 			if (q.hasOptionalPicture() && (pictures == null || !pictures.contains(i))) {
 				q = q.withVisual(null);
 			}
 			result.add(q);
 		}
+		return result;
+	}
+
+	/** Attaches free pictures of the answers; the user keeps or removes each one in review. */
+	private List<GkQuestion> suggestPictures(VideoRequest request, List<GkQuestion> questions,
+			Consumer<String> progress) {
+		if (pictureSuggesters.isEmpty() || questions.isEmpty()) {
+			return questions;
+		}
+		progress.accept("Looking for free pictures of the answers");
+		List<GkQuestion> result = new ArrayList<>(questions);
+		for (AnswerPictureSuggester suggester : pictureSuggesters) {
+			try {
+				suggester.suggest(request, result).forEach((i, picture) -> {
+					if (i >= 0 && i < result.size() && result.get(i).answerPicture() == null) {
+						result.set(i, result.get(i).withAnswerPicture(picture));
+					}
+				});
+			}
+			catch (RuntimeException ex) {
+				log.warn("Answer picture suggestions failed", ex);
+			}
+		}
+		long found = result.stream().filter(q -> q.answerPicture() != null).count();
+		progress.accept(found == 0 ? "No free answer pictures found" : "Found free pictures for " + found + " answers");
 		return result;
 	}
 
@@ -217,8 +320,8 @@ public class VideoJobService implements DisposableBean {
 		String notes = questionGenerator.research(request, job::progress);
 		job.sources(notes);
 		int count = Math.min(request.questionCount() + EXTRA_CANDIDATES, MAX_CANDIDATES);
-		List<GkQuestion> candidates = suggestMaps(request,
-				questionGenerator.generate(request, notes, count, job::progress), job::progress);
+		List<GkQuestion> candidates = suggestPictures(request, suggestMaps(request,
+				questionGenerator.generate(request, notes, count, job::progress), job::progress), job::progress);
 		job.review(candidates, reviewHint(request, candidates.size()));
 	}
 
@@ -243,7 +346,9 @@ public class VideoJobService implements DisposableBean {
 		Path jobDir = props.absoluteOutputDir().resolve("jobs").resolve(job.id());
 		Files.createDirectories(jobDir);
 		VideoRequest request = job.request();
-		Timeline timeline = ttsService.narrate(job.id(), jobDir, request, questions, job::progress);
+		Timeline timeline = ttsService.narrate(job.id(), jobDir, request, questions, job.voice(), job.voiceType(),
+				job::progress)
+			.withHook(job.description());
 		timeline = enrich(enrichers, request, timeline, job::progress);
 		job.timeline(timeline);
 		job.progress("Voice ready, video length " + Math.round(timeline.totalMs() / 1000.0) + " s");
@@ -252,8 +357,20 @@ public class VideoJobService implements DisposableBean {
 		Path raw = renderAgent.render(job, timeline, jobDir);
 
 		composer.compose(job, timeline, raw, jobDir);
+		saveDescription(job);
 		job.done("/videos/" + job.id() + ".mp4");
 		log.info("Job {} finished in {} s", job.id(), (System.currentTimeMillis() - start) / 1000);
+	}
+
+	/** Writes the upload description as videos/&lt;id&gt;.txt beside the MP4. */
+	void saveDescription(VideoJob job) throws IOException {
+		if (job.description() == null) {
+			return;
+		}
+		Path file = props.absoluteOutputDir().resolve("videos").resolve(job.id() + ".txt");
+		Files.createDirectories(file.getParent());
+		Files.writeString(file, job.description() + System.lineSeparator(), StandardCharsets.UTF_8);
+		job.progress("Upload description saved to " + file);
 	}
 
 	private interface ThrowingRunnable {

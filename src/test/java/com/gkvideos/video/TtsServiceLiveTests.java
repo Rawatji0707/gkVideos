@@ -47,9 +47,9 @@ class TtsServiceLiveTests {
 	void narratesHindiQuizWithSarvam() {
 		GkProperties.Tts edge = GkProperties.Tts.edgeOnly();
 		GkProperties.Tts tts = new GkProperties.Tts(edge.command(), edge.englishVoice(), edge.hindiVoice(),
-				edge.rate(), "sarvam",
+				edge.englishMaleVoice(), edge.hindiMaleVoice(), edge.britishVoice(), edge.britishMaleVoice(), edge.rate(), "sarvam",
 				new GkProperties.Tts.Sarvam(System.getenv("SARVAM_API_KEY"), "https://api.sarvam.ai", "bulbul:v3",
-						"priya", "ritu", 1.0, 0.6, 24000));
+						"priya", "ritu", "priya", "ritu", 1.0, 0.6, 24000));
 		GkProperties props = new GkProperties(Path.of("gk-output"), "http://localhost:8080",
 				new GkProperties.Tavily("", "https://api.tavily.com", 5, 1000, 6000, "basic"),
 				new GkProperties.Wikipedia(false, "https://en.wikipedia.org/w/api.php", "test", 2, 1200), tts,

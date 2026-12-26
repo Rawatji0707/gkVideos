@@ -6,6 +6,29 @@ const MAX_DOTS = 12;
 const URGENT_SECONDS = 1;
 const CONFETTI_PIECES = 36;
 const MIN_QUESTION_PX = 28;
+const MIN_FACT_PX = 26;
+const MIN_PICTURE_PX = 120;
+const MIN_STACKED_PICTURE_PX = 220;
+const MAX_PICTURE_PX = 640;
+const ZOOM_SCALE = 1.15; // end of the zoom-in keyframes in player.css
+const FACT_BOTTOM_CLEAR_PX = 80;
+// Matches AnswerCaption.DELAY_MS: the wrong options fold away first (0.3 s, finished before the fact is
+// measured), then the fact slides in.
+const COLLAPSE_AT_MS = 300;
+const FACT_AT_MS = 600;
+const HOOK_MS = 3000;
+const MIN_HOOK_PX = 26;
+const LIKE_AT_MS = 1200;
+const LIKE_MS = 2200;
+const MIN_LIKE_QUESTIONS = 3;
+// Matches TtsService.QUESTION_PAD_MS: silence after the question's voice, before the countdown.
+const QUESTION_PAD_MS = 300;
+// The voice starts a moment into its audio; weights are in characters.
+const READ_LEAD_MS = 120;
+const WORD_GAP = 1.5;
+const PAUSE_COMMA = 4;
+const PAUSE_STOP = 6;
+let readingTimers = [];
 const CONFETTI_COLOURS = ['#ffd166', '#06d6a0', '#4fd1ff', '#ff6b6b', '#f5a3ff', '#ffffff'];
 
 const $ = (id) => document.getElementById(id);
@@ -31,11 +54,11 @@ function loadPlugin(name) {
 	}
 	const css = document.createElement('link');
 	css.rel = 'stylesheet';
-	css.href = `overlays/${name}/${name}.css`;
+	css.href = `overlays/${name}/${name}.css?v=2`;
 	document.head.appendChild(css);
 	return new Promise((resolve, reject) => {
 		const script = document.createElement('script');
-		script.src = `overlays/${name}/${name}.js`;
+		script.src = `overlays/${name}/${name}.js?v=2`;
 		script.onload = resolve;
 		script.onerror = () => reject(new Error(`Could not load plugin ${name}`));
 		document.head.appendChild(script);
@@ -143,7 +166,7 @@ function teaserFor(timeline, total, hi) {
 function idleTimer(seconds) {
 	const timer = $('timer');
 	const ring = $('ring');
-	timer.classList.remove('done', 'beat');
+	timer.classList.remove('done', 'beat', 'counting');
 	timer.dataset.level = 'calm';
 	ring.style.transition = 'none';
 	ring.style.strokeDashoffset = '0';
@@ -159,7 +182,7 @@ function renderQuestion(segment, total, seconds, teaser, hi) {
 	$('question-label').textContent = final ? text(hi, 'FINAL QUESTION \u{1F525}', 'अंतिम प्रश्न \u{1F525}')
 		: text(hi, `Question ${segment.number}`, `प्रश्न ${segment.number}`);
 	$('question-label').classList.toggle('final', final);
-	$('question').textContent = q.question;
+	renderQuestionWords(q.question);
 	const list = $('options');
 	list.replaceChildren(...q.options.map((option, i) => {
 		const item = document.createElement('li');
@@ -172,8 +195,66 @@ function renderQuestion(segment, total, seconds, teaser, hi) {
 		item.append(label, value);
 		return item;
 	}));
+	list.classList.remove('folded');
+	$('quiz').classList.remove('revealed');
+	document.querySelector('#quiz .quiz-top').style.height = '';
+	$('fact').classList.remove('shown', 'hidden', 'with-picture', 'picture-only');
+	$('fact-frame').classList.remove('zooming');
 	showScene('quiz');
 	fitQuestion();
+}
+
+// Each word in its own span, so the words can light up as the voice reads them.
+function renderQuestionWords(question) {
+	readingTimers.forEach(clearTimeout);
+	readingTimers = [];
+	const box = $('question');
+	box.classList.remove('reading');
+	box.replaceChildren(...question.split(/(\s+)/).filter(Boolean).map((part) => {
+		if (/^\s+$/.test(part)) {
+			return document.createTextNode(part);
+		}
+		const word = document.createElement('span');
+		word.className = 'w';
+		word.textContent = part;
+		return word;
+	}));
+}
+
+/*
+ * Karaoke-style reading: the word being spoken takes the accent colour and the words already read turn
+ * bright. Word times are estimated by spreading the voice over the words by length, with a little extra
+ * after commas and full stops, which follows a steady narration closely. Only colours change, so no line
+ * rewraps while it plays.
+ */
+function readQuestion(segment) {
+	const box = $('question');
+	const words = [...box.querySelectorAll('.w')];
+	if (!words.length) {
+		return;
+	}
+	const voiceMs = Math.max(600, segment.durationMs - QUESTION_PAD_MS - READ_LEAD_MS);
+	const weights = words.map((w) => {
+		const word = w.textContent;
+		const pause = /[,;:।]$/.test(word) ? PAUSE_COMMA : /[.!?]$/.test(word) ? PAUSE_STOP : 0;
+		return [...word].length + WORD_GAP + pause;
+	});
+	const sum = weights.reduce((a, b) => a + b, 0);
+	box.classList.add('reading');
+	let at = READ_LEAD_MS;
+	words.forEach((word, i) => {
+		readingTimers.push(setTimeout(() => {
+			if (i > 0) {
+				words[i - 1].classList.replace('now', 'read');
+			}
+			word.classList.add('now');
+		}, at));
+		at += (weights[i] / sum) * voiceMs;
+	});
+	readingTimers.push(setTimeout(() => {
+		words.forEach((w) => w.classList.remove('now', 'read'));
+		box.classList.remove('reading');
+	}, READ_LEAD_MS + voiceMs));
 }
 
 // Long questions shrink until the options fit inside the frame.
@@ -200,6 +281,7 @@ function runCountdown(segment) {
 		replay(timer, 'beat');
 	};
 	timer.classList.remove('done');
+	timer.classList.add('counting');
 	ring.style.transition = 'none';
 	ring.style.strokeDashoffset = '0';
 	show(seconds);
@@ -229,6 +311,7 @@ function burstConfetti() {
 }
 
 function revealAnswer(segment, total, hi) {
+	$('timer').classList.remove('counting');
 	$('timer').classList.add('done');
 	$('timer-value').textContent = '0';
 	$('stage').classList.remove('urgent');
@@ -243,6 +326,150 @@ function revealAnswer(segment, total, hi) {
 		}
 	}
 	burstConfetti();
+	// With an answer map the caption is drawn inside the map card instead.
+	const onMap = segment.overlays && segment.overlays.map && overlays.has('map');
+	const picture = segment.question.answerPicture;
+	if ((segment.text || picture) && !onMap) {
+		setTimeout(() => {
+			collapseTop();
+			$('options').classList.add('folded');
+		}, COLLAPSE_AT_MS);
+		setTimeout(() => showFact(segment.text, picture, hi, segment.durationMs - FACT_AT_MS), FACT_AT_MS);
+	}
+}
+
+// Shrinks the title and timer from their measured height to nothing, so the question and answer move up.
+function collapseTop() {
+	const top = document.querySelector('#quiz .quiz-top');
+	top.style.height = `${top.offsetHeight}px`;
+	$('quiz').classList.add('revealed');
+	void top.offsetHeight;
+	top.style.height = '0px';
+}
+
+// The opening line covers the title and timer while question 1 is read, so nothing below it moves.
+function showHook(hook) {
+	const box = $('hook-line');
+	const line = $('hook-text');
+	box.style.height = `${document.querySelector('#quiz .quiz-top').offsetHeight}px`;
+	line.textContent = hook;
+	line.style.fontSize = '';
+	box.classList.add('shown');
+	let size = parseFloat(getComputedStyle(line).fontSize);
+	while ((line.scrollHeight > box.clientHeight || line.scrollWidth > box.clientWidth) && size > MIN_HOOK_PX) {
+		size -= 2;
+		line.style.fontSize = `${size}px`;
+	}
+	setTimeout(() => box.classList.replace('shown', 'leaving'), HOOK_MS);
+	setTimeout(() => box.classList.remove('leaving'), HOOK_MS + 400);
+}
+
+// The like banner goes on the middle question's answer, or the next one without a map card over the scene.
+function likeQuestion(timeline, total) {
+	if (total < MIN_LIKE_QUESTIONS) {
+		return 0;
+	}
+	const middle = Math.ceil(total / 2);
+	const answer = timeline.segments.find((s) => s.type === 'ANSWER' && s.number >= middle
+		&& !(s.overlays && s.overlays.map && overlays.has('map')));
+	return answer ? answer.number : 0;
+}
+
+function showLike(segment, hi) {
+	const like = $('like');
+	like.textContent = text(hi, '\u{1F44D} Like if you love the quiz!', '\u{1F44D} क्विज़ पसंद आया तो लाइक करें!');
+	const hideAt = Math.min(LIKE_AT_MS + LIKE_MS, segment.durationMs - 300);
+	setTimeout(() => like.classList.add('shown'), LIKE_AT_MS);
+	setTimeout(() => like.classList.remove('shown'), hideAt);
+}
+
+// The silent "Did you know?" line and/or the approved picture of the answer, under the revealed answer:
+// the picture full width with the fact below it, pushing in slowly over zoomMs. The picture grows into the
+// room left below the card; when it would not fit the picture gets shorter, then the text smaller, then the picture shorter still, and only then is the
+// picture dropped.
+function showFact(caption, picture, hi, zoomMs) {
+	const fact = $('fact');
+	const factText = $('fact-text');
+	const frame = $('fact-frame');
+	const image = $('fact-picture');
+	$('fact-head').textContent = text(hi, '\u{1F4A1} DID YOU KNOW?', '\u{1F4A1} क्या आप जानते हैं?');
+	factText.textContent = caption || '';
+	factText.style.fontSize = '';
+	frame.style.height = '';
+	frame.classList.remove('zooming');
+	if (picture) {
+		image.src = picture.url;
+		$('fact-backdrop').src = picture.url;
+		frame.style.setProperty('--zoom-ms', `${Math.max(1500, zoomMs)}ms`);
+		void frame.offsetWidth;
+		frame.classList.add('zooming');
+	}
+	fact.classList.toggle('with-picture', !!picture && !!caption);
+	fact.classList.toggle('picture-only', !!picture && !caption);
+	fact.classList.add('shown');
+	image.onerror = () => {
+		fact.classList.remove('with-picture', 'picture-only');
+		fact.classList.toggle('hidden', !caption);
+	};
+	// Timers can fire late while recording: settle the fold and the collapse so the final layout is measured.
+	[...document.querySelectorAll('#options li.wrong, #quiz .quiz-top, #question-label, #question')]
+		.forEach((el) => el.getAnimations().forEach((animation) => animation.finish()));
+	const scene = $('quiz');
+	// offsetTop ignores the card's slide-in transform, which would make scrollHeight look too tall. The
+	// bottom of the frame is kept clear for the Shorts / Reels buttons and caption.
+	const spare = () => scene.clientHeight - FACT_BOTTOM_CLEAR_PX - (fact.offsetTop + fact.offsetHeight);
+	const overflows = () => spare() < 0;
+	let height = picture ? frame.clientHeight : 0;
+	if (picture && spare() > 0) {
+		// Up to the height the picture reaches at the end of its zoom; taller would only add blurred bands.
+		const shape = image.naturalWidth
+			? ZOOM_SCALE * frame.clientWidth * image.naturalHeight / image.naturalWidth : MAX_PICTURE_PX;
+		height = Math.round(Math.min(height + spare(), Math.max(height, Math.min(MAX_PICTURE_PX, shape))));
+		frame.style.height = `${height}px`;
+	}
+	const shrinkPicture = (min) => {
+		while (picture && overflows() && height > min) {
+			height -= 20;
+			frame.style.height = `${height}px`;
+		}
+	};
+	const shrinkText = () => {
+		let size = parseFloat(getComputedStyle(factText).fontSize);
+		while (caption && overflows() && size > MIN_FACT_PX) {
+			size -= 2;
+			factText.style.fontSize = `${size}px`;
+		}
+	};
+	shrinkPicture(caption ? MIN_STACKED_PICTURE_PX : MIN_PICTURE_PX);
+	shrinkText();
+	shrinkPicture(MIN_PICTURE_PX);
+	if (overflows() && picture && caption) {
+		fact.classList.remove('with-picture');
+		factText.style.fontSize = '';
+		shrinkText();
+	}
+	if (overflows() && picture && !caption) {
+		fact.classList.remove('picture-only');
+		fact.classList.add('hidden');
+	}
+}
+
+// Approved answer pictures are loaded before recording starts so they appear instantly.
+function preloadAnswerPictures(timeline) {
+	const urls = [...new Set(timeline.segments.map((s) => s.question && s.question.answerPicture
+		&& s.question.answerPicture.url).filter(Boolean))];
+	if (!urls.length) {
+		return Promise.resolve();
+	}
+	const loads = urls.map((url) => new Promise((resolve, reject) => {
+		const img = new Image();
+		img.onload = resolve;
+		img.onerror = () => reject(new Error(`Could not load ${url}`));
+		img.src = url;
+	}));
+	return withTimeout(Promise.allSettled(loads), PLUGIN_PREPARE_MS, 'Answer pictures')
+		.then((results) => results.filter((r) => r.status === 'rejected').forEach((r) => console.warn(r.reason)))
+		.catch((error) => console.warn(error));
 }
 
 function play(timeline) {
@@ -255,6 +482,7 @@ function play(timeline) {
 	const stage = $('stage');
 	stage.className = `theme-${timeline.theme}`;
 	document.documentElement.lang = hi ? 'hi' : 'en';
+	const likeAt = likeQuestion(timeline, total);
 
 	let at = 0;
 	for (const segment of timeline.segments) {
@@ -263,18 +491,25 @@ function play(timeline) {
 			switch (segment.type) {
 				case 'QUESTION':
 					renderQuestion(segment, total, seconds, teaser, hi);
+					readQuestion(segment);
+					if (segment.number === 1 && timeline.hook) {
+						showHook(timeline.hook);
+					}
 					break;
 				case 'COUNTDOWN':
 					runCountdown(segment);
 					break;
 				case 'ANSWER':
 					revealAnswer(segment, total, hi);
+					if (segment.number === likeAt) {
+						showLike(segment, hi);
+					}
 					break;
 				case 'OUTRO':
 					$('progress').textContent = '';
 					$('outro-title').textContent = segment.text;
-					$('outro-hook').textContent = text(hi, `Comment your score /${total} \u{1F447}`,
-						`अपना स्कोर /${total} कमेंट करें \u{1F447}`);
+					$('outro-hook').textContent = text(hi, 'Comment your score and challenge a friend! \u{1F447}',
+						'अपना स्कोर कमेंट करें और दोस्त को चैलेंज करें! \u{1F447}');
 					showScene('outro');
 					break;
 			}
@@ -287,8 +522,16 @@ function play(timeline) {
 	}, at);
 }
 
+// The channel badge is optional: without player/logo.png the countdown has no glow and the end card keeps its "?".
+function loadChannelLogo() {
+	const logos = [...document.querySelectorAll('.channel-logo')];
+	return Promise.all(logos.map((img) => img.decode().catch(() => img.classList.add('missing'))));
+}
+
 const ready = loadTimeline().then(async (timeline) => {
 	await preparePlugins(timeline);
+	await preloadAnswerPictures(timeline);
+	await loadChannelLogo();
 	return timeline;
 });
 

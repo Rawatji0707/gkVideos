@@ -7,9 +7,11 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
+import com.gkvideos.importer.QuizImporter;
 import com.gkvideos.video.AnswerMap;
 import com.gkvideos.video.GkQuestion;
 import com.gkvideos.video.QuestionVisual;
+import com.gkvideos.video.VideoRequest;
 import com.gkvideos.video.Visual;
 import com.gkvideos.web.ChatController.Details;
 import com.gkvideos.web.ChatController.Extras;
@@ -85,6 +87,40 @@ class ChatControllerTests {
 		Details details = ChatController.parse("{\"topic\":\"null\",\"language\":\"\"}");
 		assertThat(details.topic()).isNull();
 		assertThat(details.language()).isNull();
+	}
+
+	@Test
+	void importedQuizTakesLanguageTopicAndCountFromThePaste() {
+		List<GkQuestion> hindi = List.of(new GkQuestion("भगवान गणेश का वाहन कौन-सा है?",
+				List.of("गरुड़", "नंदी", "मूषक", "सिंह"), 2, ""));
+		QuizImporter.Result result = new QuizImporter.Result("भगवान गणेश", hindi, List.of());
+
+		VideoRequest request = ChatController.importRequest(Details.EMPTY, result);
+
+		assertThat(request.hindi()).isTrue();
+		assertThat(request.topic()).isEqualTo("भगवान गणेश");
+		assertThat(request.questionCount()).isEqualTo(1);
+		assertThat(ChatController.importReply(request, result)).contains("1 question on भगवान गणेश (Hindi)");
+		assertThat(ChatController.importNote(result)).contains("not fact-checked").doesNotContain("Left out");
+	}
+
+	@Test
+	void detailsOnTheMarkerLineWinOverThePaste() {
+		List<GkQuestion> twelve = java.util.stream.IntStream.range(0, 12)
+			.mapToObj(i -> new GkQuestion("Question " + i + "?", List.of("a", "b", "c", "d"), 0, ""))
+			.toList();
+		QuizImporter.Result result = new QuizImporter.Result(null, twelve, List.of("Q13 is empty"));
+
+		VideoRequest fromPaste = ChatController.importRequest(Details.EMPTY, result);
+		assertThat(fromPaste.questionCount()).isEqualTo(VideoRequest.MAX_QUESTIONS);
+		assertThat(fromPaste.topic()).isEqualTo("General knowledge");
+		assertThat(fromPaste.hindi()).isFalse();
+
+		Details typed = new Details("Rivers", 5, "hi", "hard", null, "forest", null);
+		VideoRequest request = ChatController.importRequest(typed, result);
+		assertThat(request).extracting(VideoRequest::topic, VideoRequest::questionCount, VideoRequest::language,
+				VideoRequest::difficulty, VideoRequest::theme).containsExactly("Rivers", 5, "hi", "hard", "forest");
+		assertThat(ChatController.importNote(result)).endsWith("Left out: Q13 is empty.");
 	}
 
 }

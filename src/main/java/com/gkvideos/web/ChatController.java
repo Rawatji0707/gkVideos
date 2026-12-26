@@ -5,12 +5,14 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -28,6 +30,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.gkvideos.config.LlmRouter;
+import com.gkvideos.importer.QuizImporter;
+import com.gkvideos.importer.QuizPaste;
 import com.gkvideos.video.GkQuestion;
 import com.gkvideos.video.JobStore;
 import com.gkvideos.video.VideoJob;
@@ -71,6 +75,8 @@ public class ChatController {
 			Earlier messages are context; a short reply such as "Hindi" or "space" answers the
 			assistant's previous question.""";
 
+	private static final Pattern NAMES_LANGUAGE = Pattern.compile("(?i)english|hindi|हिंदी|हिन्दी|अंग्रेज़ी|अंग्रेजी");
+
 	private static final BeanOutputConverter<ReviewAction> REVIEW_FORMAT = new BeanOutputConverter<>(ReviewAction.class);
 
 	private final LlmRouter router;
@@ -92,10 +98,13 @@ public class ChatController {
 		return thread;
 	});
 
-	public ChatController(LlmRouter router, VideoJobService jobService, JobStore jobStore) {
+	private final QuizImporter quizImporter;
+
+	public ChatController(LlmRouter router, VideoJobService jobService, JobStore jobStore, QuizImporter quizImporter) {
 		this.router = router;
 		this.jobService = jobService;
 		this.jobStore = jobStore;
+		this.quizImporter = quizImporter;
 	}
 
 	@PostMapping(produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -114,6 +123,11 @@ public class ChatController {
 			if (message.isEmpty()) {
 				send(emitter, "reply", Map.of("text", "Which topic should the quiz be about?"));
 				emitter.complete();
+				return;
+			}
+			Optional<QuizPaste> paste = QuizPaste.of(message);
+			if (paste.isPresent()) {
+				handleImport(conversationId, paste.get(), emitter);
 				return;
 			}
 			VideoJob reviewing = reviewingJob(conversationId);
@@ -161,10 +175,81 @@ public class ChatController {
 	}
 
 	private Details extract(String conversationId, String message) {
-		List<Message> history = new ArrayList<>(conversations.getOrDefault(conversationId, new ArrayDeque<>()));
+		return extract(new ArrayList<>(conversations.getOrDefault(conversationId, new ArrayDeque<>())), message);
+	}
+
+	private Details extract(List<Message> history, String message) {
 		String user = message + "\n\n" + FORMAT.getFormat();
 		return router.call("intent",
 				client -> parse(client.prompt().system(SYSTEM).messages(history).user(user).call().content()));
+	}
+
+	/**
+	 * A quiz pasted after the {@value QuizPaste#MARKER} marker: research and question writing are
+	 * skipped and its questions go straight to review. Details on the marker line ("5 questions,
+	 * hard") are read like any request; the rest comes from the paste itself.
+	 */
+	private void handleImport(String conversationId, QuizPaste paste, SseEmitter emitter) {
+		if (paste.body().isBlank()) {
+			send(emitter, "reply", Map.of("text", "Paste the quiz on the lines below " + QuizPaste.MARKER
+					+ ". You can add details on the marker line, for example \"" + QuizPaste.MARKER
+					+ " 5 questions, hard\"."));
+			emitter.complete();
+			return;
+		}
+		send(emitter, "status", Map.of("text", "Reading your quiz..."));
+		Details details = paste.header().isBlank() ? Details.EMPTY : extract(List.of(), paste.header());
+		if (!NAMES_LANGUAGE.matcher(paste.header()).find()) {
+			// The paste's own script decides unless the language is asked for by name.
+			details = details.withLanguage(null);
+		}
+		QuizImporter.Result result = quizImporter.convert(paste.body());
+		if (result.questions().isEmpty()) {
+			send(emitter, "reply", Map.of("text", "Sorry, I could not use any question from your paste"
+					+ (result.problems().isEmpty() ? "." : ": " + String.join("; ", result.problems()) + ".")));
+			emitter.complete();
+			return;
+		}
+		drafts.remove(conversationId);
+		conversations.remove(conversationId);
+		VideoRequest request = importRequest(details, result);
+		send(emitter, "reply", Map.of("text", importReply(request, result)));
+		VideoJob job = jobService.submitImported(request, result.questions(), importNote(result),
+				result.description());
+		reviews.put(conversationId, job.id());
+		send(emitter, "job", Map.of("jobId", job.id(), "request", job.request()));
+		JobStreams.forward(job, emitter, true);
+	}
+
+	/** Details typed on the marker line win; otherwise the language and topic come from the paste. */
+	static VideoRequest importRequest(Details details, QuizImporter.Result result) {
+		boolean hindi = details.language() != null ? "hi".equals(details.language())
+				: result.questions().stream().anyMatch(q -> hasDevanagari(q.question()));
+		String topic = details.topic() != null ? details.topic()
+				: result.topic() != null ? result.topic() : hindi ? "सामान्य ज्ञान" : "General knowledge";
+		int count = details.questionCount() != null ? details.questionCount()
+				: Math.min(result.questions().size(), VideoRequest.MAX_QUESTIONS);
+		return new VideoRequest(topic, count, hindi ? "hi" : "en", details.difficulty(), false, details.theme(),
+				details.visuals());
+	}
+
+	static String importReply(VideoRequest request, QuizImporter.Result result) {
+		int count = result.questions().size();
+		return "Got your quiz: " + count + (count == 1 ? " question" : " questions") + " on " + request.topic()
+				+ (request.hindi() ? " (Hindi)" : " (English)")
+				+ ". I'll show them here to review before I make the video."
+				+ (result.description() == null ? ""
+						: "\n\nOpening line, shown for the first 3 seconds (and saved next to the video):\n"
+								+ result.description());
+	}
+
+	static String importNote(QuizImporter.Result result) {
+		String note = "Imported from your paste, not fact-checked: check each ✓ answer.";
+		if (!result.notes().isEmpty()) {
+			note += " Answers: " + String.join("; ", result.notes()) + ".";
+		}
+		return result.problems().isEmpty() ? note
+				: note + " Left out: " + String.join("; ", result.problems()) + ".";
 	}
 
 	static String nextQuestion(Details draft) {
@@ -259,7 +344,8 @@ public class ChatController {
 					+ " questions."));
 			send(emitter, "job", Map.of("jobId", job.id(), "request", job.request()));
 			JobStreams.forward(job, emitter, false);
-			jobService.approve(job, chosen, extras.maps(), extras.pictures());
+			jobService.approve(job, chosen, extras.maps(), extras.pictures(), request.answerPictures(),
+					request.voice(), request.accent(), request.gender());
 			return;
 		}
 		if (!edits && extras.changed()) {
@@ -351,7 +437,13 @@ public class ChatController {
 	 * {@code maps} and {@code pictures} the candidates whose map or picture is ticked (all 0-based).
 	 */
 	public record ChatRequest(String conversationId, String message, List<Integer> selected, List<Integer> maps,
-			List<Integer> pictures) {
+			List<Integer> pictures, List<Integer> answerPictures, String voice,
+			String accent, String gender) {
+
+		public ChatRequest(String conversationId, String message, List<Integer> selected, List<Integer> maps,
+				List<Integer> pictures) {
+			this(conversationId, message, selected, maps, pictures, null, null, null, null);
+		}
 	}
 
 	/** A review message as the model reads it; question numbers are 1-based. */

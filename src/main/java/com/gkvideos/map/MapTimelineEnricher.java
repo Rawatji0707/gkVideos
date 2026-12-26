@@ -73,9 +73,20 @@ public class MapTimelineEnricher implements TimelineEnricher {
 		List<Timeline.Segment> segments = new ArrayList<>();
 		for (Timeline.Segment segment : timeline.segments()) {
 			MapScene scene = segment.type() == Timeline.Type.ANSWER ? scenes.get(segment.number()) : null;
-			segments.add(scene == null ? segment : segment.withOverlay(PLUGIN, scene, props.holdMs()));
+			segments.add(scene == null ? segment : segment.withOverlay(PLUGIN, scene, extraMs(segment)));
 		}
 		return timeline.withSegments(segments).withPlugin(PLUGIN);
+	}
+
+	/**
+	 * Keeps the map card up for hold-ms. An answer with a caption already stays long enough to read it,
+	 * and the card shows the caption too, so it only grows when the map would otherwise be cut short.
+	 */
+	private long extraMs(Timeline.Segment answer) {
+		if (answer.text() == null || answer.text().isBlank()) {
+			return props.holdMs();
+		}
+		return Math.max(0, props.revealDelayMs() + props.holdMs() - answer.durationMs());
 	}
 
 	private Optional<MapScene> locate(PlaceQuery query, boolean hindi) {

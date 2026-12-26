@@ -25,4 +25,13 @@ public class CommonsConfig {
 		return new CommonsImageProvider(new CommonsClient(props), downloader, licences, props.minWidth());
 	}
 
+	/** Free pictures of the answers for the review step; switch off with gk.commons.answer-pictures=false. */
+	@Bean
+	@ConditionalOnProperty(prefix = "gk.commons", name = "answer-pictures", havingValue = "true",
+			matchIfMissing = true)
+	CommonsAnswerPictureSuggester commonsAnswerPictureSuggester(CommonsImageProvider provider,
+			LicencePolicy licences) {
+		return new CommonsAnswerPictureSuggester(provider, licences);
+	}
+
 }

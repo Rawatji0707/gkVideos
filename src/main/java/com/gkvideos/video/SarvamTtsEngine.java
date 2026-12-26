@@ -49,18 +49,34 @@ class SarvamTtsEngine implements TtsEngine {
 	}
 
 	@Override
+	public String label() {
+		return "Sarvam AI (Bulbul, best for Hindi and Indian names)";
+	}
+
+	@Override
+	public String unavailableReason() {
+		return "set SARVAM_API_KEY";
+	}
+
+	@Override
 	public boolean available() {
 		return props.enabled();
 	}
 
 	@Override
 	public Path synthesize(String text, boolean hindi, Path basePath) {
+		return synthesize(text, hindi, null, basePath);
+	}
+
+	/** Without a pick the configured speakers (male by default) are used, as before. */
+	@Override
+	public Path synthesize(String text, boolean hindi, VoiceType type, Path basePath) {
 		String clean = text.strip();
 		if (clean.isEmpty() || clean.length() > MAX_CHARS) {
 			throw new IllegalArgumentException("Sarvam needs 1 to " + MAX_CHARS + " characters, got " + clean.length());
 		}
 		Path file = basePath.resolveSibling(basePath.getFileName() + ".wav");
-		byte[] wav = Base64.getDecoder().decode(requestAudio(clean, hindi));
+		byte[] wav = Base64.getDecoder().decode(requestAudio(clean, hindi, speaker(hindi, type)));
 		try {
 			Files.write(file, wav);
 		}
@@ -70,11 +86,19 @@ class SarvamTtsEngine implements TtsEngine {
 		return file;
 	}
 
-	private String requestAudio(String text, boolean hindi) {
+	/** The picked voice type's speaker; no pick means the configured default speakers. */
+	private String speaker(boolean hindi, VoiceType type) {
+		if (type != null && type.female()) {
+			return hindi ? props.hindiFemaleSpeaker() : props.englishFemaleSpeaker();
+		}
+		return hindi ? props.hindiSpeaker() : props.englishSpeaker();
+	}
+
+	private String requestAudio(String text, boolean hindi, String speaker) {
 		Map<String, Object> body = new LinkedHashMap<>();
 		body.put("text", text);
 		body.put("target_language_code", hindi ? "hi-IN" : "en-IN");
-		body.put("speaker", hindi ? props.hindiSpeaker() : props.englishSpeaker());
+		body.put("speaker", speaker);
 		body.put("model", props.model());
 		body.put("pace", props.pace());
 		body.put("temperature", props.temperature());

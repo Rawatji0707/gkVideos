@@ -19,7 +19,8 @@ public record CommonsProperties(
 		@DefaultValue("800") int thumbWidth,
 		@DefaultValue("300") int minWidth,
 		@DefaultValue("5000000") long maxBytes,
-		@DefaultValue("10") int searchLimit) {
+		@DefaultValue("10") int searchLimit,
+		@DefaultValue("true") boolean answerPictures) {
 
 	public Path absoluteCacheDir() {
 		return cacheDir.toAbsolutePath().normalize();

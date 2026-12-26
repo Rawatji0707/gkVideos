@@ -26,10 +26,15 @@
 		video { display: block; margin-top: 8px; width: 270px; height: 480px; border-radius: 10px; background: #000; }
 		.video-link { display: inline-block; margin-top: 6px; color: #38bdf8; font-size: 13px; }
 		form { display: flex; gap: 10px; padding: 14px 20px; background: #111c33; border-top: 1px solid #1e293b; }
-		input {
+		input, textarea {
 			flex: 1; padding: 12px 14px; border-radius: 10px; border: 1px solid #334155;
 			background: #0f172a; color: inherit; font: inherit;
 		}
+		#input { resize: none; min-height: 46px; max-height: 40vh; line-height: 1.4; overflow-y: auto; }
+		#chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 20px 0; background: #111c33; border-top: 1px solid #1e293b; }
+		#chips + form { border-top: 0; }
+		.chip { padding: 6px 12px; border-radius: 999px; border: 1px solid #334155; background: #0f172a; color: #cbd5e1; font-size: 13px; font-weight: 500; }
+		.chip:hover { border-color: #38bdf8; color: #e0f2fe; }
 		button {
 			padding: 0 20px; border: 0; border-radius: 10px; background: #2563eb; color: #fff;
 			font: inherit; font-weight: 600; cursor: pointer;
@@ -44,6 +49,8 @@
 		.cands input { margin-top: 4px; width: 18px; height: 18px; flex: none; }
 		.cands .num { font-weight: 700; color: #94a3b8; flex: none; }
 		.cands .q { font-weight: 600; }
+		.cands .pos { flex: none; min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: #38bdf8; color: #082f49; font-size: 13px; font-weight: 800; line-height: 22px; text-align: center; }
+		.cands .pos[hidden] { display: none; }
 		.diff { font-size: 11px; font-weight: 800; letter-spacing: 1px; padding: 2px 8px; border-radius: 999px; color: #111; flex: none; margin-top: 2px; }
 		.diff.easy { background: #7ee787; }
 		.diff.medium { background: #ffd166; }
@@ -57,13 +64,32 @@
 		.cands .extra input { width: 14px; height: 14px; margin: 0; }
 		.cands .extra:has(input:checked) { border-style: solid; border-color: #38bdf8; background: #0c4a6e; color: #e0f2fe; }
 		.cands .extra.fixed { cursor: default; border-style: solid; color: #94a3b8; }
+		.cands .extra.thumb { border-radius: 12px; padding: 4px 10px 4px 8px; }
+		.cands .extra.thumb img { height: 56px; max-width: 96px; object-fit: cover; border-radius: 6px; }
+		.cands .extra.thumb a { color: #7dd3fc; }
 		.review-foot { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
 		.review-foot .count { flex: 1; font-size: 13px; color: #94a3b8; }
 		.review-foot button { padding: 8px 16px; }
 		.review-foot button.secondary { background: #475569; }
+		.voice-pick { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; font-size: 14px; color: #cbd5e1; }
+		.voice-pick .voice-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+		.voice-pick .voice-title { font-weight: 700; }
+		.voice-pick label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+		.voice-pick input { margin: 0 4px 0 0; }
+		.voice-pick label:has(input:disabled) { opacity: 0.5; cursor: not-allowed; }
+		.review.stale .voice-pick { display: none; }
 		.review .tip { margin-top: 8px; font-size: 12px; color: #94a3b8; }
 		.review.stale { opacity: 0.55; }
-		.review.stale .review-foot, .review.stale .tip { display: none; }
+		.review.stale .review-foot, .review.stale .tip, .review.stale .pic-tools { display: none; }
+		.pic-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
+		.pic-tools button.tool { padding: 3px 10px; font-size: 12px; font-weight: 600; border-radius: 999px; background: #1e293b; border: 1px solid #475569; color: #cbd5e1; }
+		.pic-tools button.tool:hover:not(:disabled) { border-color: #38bdf8; color: #e0f2fe; }
+		.pic-status { font-size: 12px; color: #7ee787; }
+		.pic-status.bad { color: #fca5a5; }
+		.prompt-panel { width: 100%; display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+		.prompt-panel textarea { font-size: 12px; line-height: 1.45; resize: vertical; }
+		.prompt-panel button.tool { align-self: flex-start; }
+		.prompt-hint { font-size: 12px; color: #94a3b8; }
 	</style>
 </head>
 <body>
@@ -74,8 +100,11 @@
 	<div id="messages">
 		<div class="msg bot">Hi! Tell me the topic, language (English or Hindi), how many questions and the difficulty, and I will make a voiced 9:16 quiz video.</div>
 	</div>
+	<div id="chips">
+		<button type="button" class="chip" id="paste-quiz" title="Make a video from a quiz you copied from ChatGPT or another chatbot">📋 Paste quiz from ChatGPT</button>
+	</div>
 	<form id="form">
-		<input id="input" autocomplete="off" placeholder="Type your request..." autofocus>
+		<textarea id="input" rows="1" autocomplete="off" placeholder="Type your request... (Shift+Enter for a new line)" autofocus></textarea>
 		<button id="send" type="submit">Send</button>
 	</form>
 	<script>
@@ -84,8 +113,9 @@
 		const input = document.getElementById('input');
 		const sendButton = document.getElementById('send');
 		let conversationId = sessionStorage.getItem('gk-conversation') || '';
-		const targets = {};
 		const DIFFICULTY = { easy: '★ EASY', medium: '★★ MEDIUM', hard: '★★★ HARD' };
+		// Fewest ticked questions a video can be made with (or all of them when there are fewer candidates).
+		const MIN_QUESTIONS = 3;
 		let review = null;
 		let busy = false;
 
@@ -98,53 +128,45 @@
 		function closeReview() {
 			if (!review) return;
 			review.el.classList.add('stale');
-			review.el.querySelectorAll('input').forEach(box => { box.disabled = true; });
+			review.el.querySelectorAll('input, button').forEach(box => { box.disabled = true; });
 			review = null;
 		}
 
-		// Ticks the most familiar hard question, to end the quiz on, then the most familiar of the rest.
-		function defaultPicks(questions, target) {
-			const familiar = (q) => q.familiarity || 3;
-			const order = questions.map((q, i) => i).sort((a, b) => familiar(questions[b]) - familiar(questions[a]) || a - b);
-			const picks = new Set();
-			const hard = order.find((i) => questions[i].difficulty === 'hard');
-			if (hard !== undefined && target >= 3) picks.add(hard);
-			for (const i of order) {
-				if (picks.size >= target) break;
-				picks.add(i);
-			}
-			return picks;
-		}
-
-		// Question cards for the job's candidates; the default picks are ticked.
+		// Question cards for the job's candidates; none are ticked, the user picks them (and so their order).
 		function showReview(jobId, data) {
 			closeReview();
 			const questions = data.questions || [];
-			const target = Math.min(targets[jobId] || questions.length, questions.length);
 			const el = add('bot review', '');
 			const head = document.createElement('div');
 			head.className = 'review-head';
 			head.textContent = data.message;
 			const list = document.createElement('ol');
 			list.className = 'cands';
-			const picks = defaultPicks(questions, target);
+			// The video plays the ticked questions in the order they were ticked: every new tick joins the end
+			// and unticking closes the gap.
+			let order = [];
+			const badges = [];
 			// Suggested maps and optional pictures start unticked: nothing is added unless approved.
 			const mapBoxes = [];
 			const picBoxes = [];
+			const answerPicBoxes = [];
 			const ticked = (list) => list.flatMap((box, i) => box && box.checked ? [i] : []);
 			const boxes = questions.map((q, i) => {
 				const item = document.createElement('li');
 				const label = document.createElement('label');
 				const box = document.createElement('input');
 				box.type = 'checkbox';
-				box.checked = picks.has(i);
 				const num = document.createElement('span');
 				num.className = 'num';
 				num.textContent = 'Q' + (i + 1);
 				const text = document.createElement('span');
 				text.className = 'q';
 				text.textContent = q.question;
-				label.append(box, num);
+				const badge = document.createElement('span');
+				badge.className = 'pos';
+				badge.title = 'Where this question plays in the video: the order you tick them in';
+				badges[i] = badge;
+				label.append(box, num, badge);
 				if (DIFFICULTY[q.difficulty]) {
 					const diff = document.createElement('span');
 					diff.className = 'diff ' + q.difficulty;
@@ -183,7 +205,31 @@
 					fixed.textContent = '\u{1F5BC} Picture (part of the question): ' + q.visual.subject;
 					extras.append(fixed);
 				}
-				if (extras.childElementCount) item.append(extras);
+				// A map and a picture would both want the answer scene: keep one.
+				if (mapBoxes[i]) {
+					mapBoxes[i].addEventListener('change', () => {
+						if (mapBoxes[i].checked && answerPicBoxes[i]) answerPicBoxes[i].checked = false;
+					});
+				}
+				const setAnswerPicture = (picture, tick) => {
+					const old = answerPicBoxes[i] && answerPicBoxes[i].closest('label');
+					const pic = pictureExtra(extras, picture);
+					if (old) old.replaceWith(pic.closest('label'));
+					else extras.insertBefore(pic.closest('label'), extras.querySelector('.pic-tools'));
+					pic.addEventListener('change', () => { if (pic.checked && mapBoxes[i]) mapBoxes[i].checked = false; });
+					answerPicBoxes[i] = pic;
+					if (tick) {
+						pic.checked = true;
+						if (mapBoxes[i]) mapBoxes[i].checked = false;
+					}
+				};
+				if (q.answerPicture) setAnswerPicture(q.answerPicture, false);
+				extras.append(pictureTools(jobId, i, (picture) => {
+					q.answerPicture = picture;
+					setAnswerPicture(picture, true);
+					if (!box.checked) { box.checked = true; current.update(); }
+				}));
+				item.append(extras);
 				list.append(item);
 				box.addEventListener('change', () => current.update());
 				return box;
@@ -202,26 +248,45 @@
 			foot.append(count, replace, make);
 			const tip = document.createElement('div');
 			tip.className = 'tip';
-			tip.textContent = 'Or type changes below, e.g. "replace Q3 with a question about dams", "make Q2 harder", "add 2 more", "show the map on Q1".'
-				+ (mapBoxes.length || picBoxes.length ? ' Maps and pictures are only added if you tick them.' : '');
-			el.append(head, list, foot, tip);
+			tip.textContent = 'Nothing is ticked to start with: tick the questions in the order you want them played (the blue numbers); untick and tick again to move one to the end. Or type changes below, e.g. "replace Q3 with a question about dams", "make Q2 harder", "add 2 more", "show the map on Q1".'
+				+ (mapBoxes.length || picBoxes.length ? ' Maps and pictures are only added if you tick them.' : '')
+				+ (answerPicBoxes.length ? ' Free answer pictures (public domain or CC0) are shown only when ticked.' : '')
+				+ ' No picture, or not a good one? Use \u2728 Image prompt to make one with Gemini or ChatGPT, then \u{1F4CB} Paste or \u{1F4E4} Upload it.';
+			const voicePick = voicePicker();
+			el.append(head, list, voicePick.el, foot, tip);
 
 			const current = {
 				el,
 				jobId,
-				selected: () => boxes.flatMap((box, i) => box.checked ? [i] : []),
+				voice: () => voicePick.value(),
+				voiceAccent: () => voicePick.accent(),
+				voiceGender: () => voicePick.gender(),
+				// The ticked candidates in play order.
+				selected: () => {
+					order = order.filter(i => boxes[i].checked);
+					boxes.forEach((box, i) => { if (box.checked && !order.includes(i)) order.push(i); });
+					return [...order];
+				},
 				unticked: () => boxes.flatMap((box, i) => box.checked ? [] : [i]),
 				maps: () => ticked(mapBoxes),
 				pictures: () => ticked(picBoxes),
+				answerPictures: () => ticked(answerPicBoxes),
 				setExtras(data) {
 					mapBoxes.forEach((box, i) => { if (box) box.checked = (data.maps || []).includes(i); });
 					picBoxes.forEach((box, i) => { if (box) box.checked = (data.pictures || []).includes(i); });
 				},
 				update() {
-					const picked = this.selected().length;
+					const playing = this.selected();
+					const picked = playing.length;
 					boxes.forEach(box => box.closest('li').classList.toggle('off', !box.checked));
-					count.textContent = `${picked} of ${target} selected` + (picked === target ? '' : ` (pick ${target})`);
-					make.disabled = busy || picked !== target || target === 0;
+					badges.forEach((badge, i) => {
+						const place = playing.indexOf(i);
+						badge.textContent = place < 0 ? '' : String(place + 1);
+						badge.hidden = place < 0;
+					});
+					const least = Math.min(MIN_QUESTIONS, questions.length);
+					count.textContent = `${picked} selected` + (picked < least ? ` (pick at least ${least})` : '');
+					make.disabled = busy || picked === 0 || picked < least;
 					replace.disabled = busy || this.unticked().length === 0;
 				}
 			};
@@ -229,11 +294,18 @@
 				const selected = current.selected();
 				const maps = current.maps().filter(i => selected.includes(i));
 				const pictures = current.pictures().filter(i => selected.includes(i));
+				const answerPictures = current.answerPictures().filter(i => selected.includes(i) && !maps.includes(i));
+				const voice = current.voice();
+				const accent = current.voiceAccent();
+				const gender = current.voiceGender();
+				const voiceNote = voicePick.isDefault() ? '' : `, voice: ${voicePick.label()}`;
 				closeReview();
-				const extrasNote = (maps.length ? `, maps on ${maps.map(i => 'Q' + (i + 1)).join(', ')}` : '')
-					+ (pictures.length ? `, pictures on ${pictures.map(i => 'Q' + (i + 1)).join(', ')}` : '');
+				const extrasNote = voiceNote + (maps.length ? `, maps on ${maps.map(i => 'Q' + (i + 1)).join(', ')}` : '')
+					+ (pictures.length ? `, pictures on ${pictures.map(i => 'Q' + (i + 1)).join(', ')}` : '')
+					+ (answerPictures.length ? `, answer pictures on ${answerPictures.map(i => 'Q' + (i + 1)).join(', ')}` : '');
 				add('user', `Make the video with ${selected.map(i => 'Q' + (i + 1)).join(', ')}${extrasNote}`);
-				post(`/api/jobs/${jobId}/approve`, { selected, maps, pictures }, { jobId, box: progressBox(jobId), restore: data });
+				post(`/api/jobs/${jobId}/approve`, { selected, maps, pictures, answerPictures, voice, accent, gender },
+					{ jobId, box: progressBox(jobId), restore: data });
 			});
 			replace.addEventListener('click', () => {
 				const remove = current.unticked();
@@ -246,6 +318,92 @@
 			messages.scrollTop = messages.scrollHeight;
 		}
 
+		// The voice the video is spoken in, picked before "Make video". Engine radios come from /api/voices (the
+		// preferred one, plain TTS, is ticked to start with; engines that are not set up are disabled with the reason)
+		// and below them that engine's own voices: British and Indian, female and male, for TTS; female and male for
+		// Sarvam. The picks are kept for the next review.
+		let voiceChoice = null;
+		let voiceAccent = 'british';
+		let voiceGender = 'female';
+		let voiceGroups = 0;
+		function voicePicker() {
+			const el = document.createElement('div');
+			el.className = 'voice-pick';
+			const title = document.createElement('span');
+			title.className = 'voice-title';
+			title.textContent = '\u{1F399} Voice:';
+			const engines = document.createElement('div');
+			engines.className = 'voice-row';
+			engines.append(title);
+			const types = document.createElement('div');
+			types.className = 'voice-row';
+			const typeTitle = document.createElement('span');
+			typeTitle.className = 'voice-title';
+			typeTitle.textContent = '\u{1F464} Type:';
+			el.append(engines, types);
+			const group = 'voice-' + (++voiceGroups);
+			let voices = [];
+			let radios = [];
+			let typeRadios = [];
+			let preferred = null;
+			const engine = () => radios.find(r => r.checked);
+			const type = () => typeRadios.find(r => r.checked);
+			// The voice options of the ticked engine, keeping the remembered accent and gender where it has them.
+			const renderTypes = () => {
+				types.replaceChildren(typeTitle);
+				typeRadios = [];
+				const current = voices.find(v => engine() && v.name === engine().value);
+				const options = current ? current.types : [];
+				const pick = options.find(o => o.gender === voiceGender && o.accent === voiceAccent)
+					|| options.find(o => o.gender === voiceGender) || options[0];
+				options.forEach(o => {
+					const label = document.createElement('label');
+					const radio = document.createElement('input');
+					radio.type = 'radio';
+					radio.name = group + '-type';
+					radio.dataset.accent = o.accent || '';
+					radio.dataset.gender = o.gender;
+					radio.dataset.label = o.label;
+					radio.checked = o === pick;
+					radio.addEventListener('change', () => {
+						voiceGender = o.gender;
+						if (o.accent) voiceAccent = o.accent;
+					});
+					label.append(radio, document.createTextNode(' ' + o.label));
+					types.append(label);
+					typeRadios.push(radio);
+				});
+			};
+			fetch('/api/voices').then(r => r.ok ? r.json() : []).then(list => {
+				voices = list;
+				voices.forEach(v => {
+					const label = document.createElement('label');
+					const radio = document.createElement('input');
+					radio.type = 'radio';
+					radio.name = group;
+					radio.value = v.name;
+					radio.disabled = !v.available;
+					radio.dataset.label = v.label;
+					if (v.preferred) preferred = v.name;
+					radio.addEventListener('change', () => { voiceChoice = v.name; renderTypes(); });
+					label.append(radio, document.createTextNode(' ' + v.label + (v.available ? '' : ` (${v.reason})`)));
+					engines.append(label);
+					radios.push(radio);
+				});
+				const wanted = radios.find(r => r.value === voiceChoice && !r.disabled)
+					|| radios.find(r => r.value === preferred) || radios.find(r => !r.disabled);
+				if (wanted) wanted.checked = true;
+				renderTypes();
+			}).catch(() => {});
+			return {
+				el,
+				value: () => engine() ? engine().value : null,
+				accent: () => (type() && type().dataset.accent) || null,
+				gender: () => (type() && type().dataset.gender) || null,
+				label: () => (engine() ? engine().dataset.label : '') + (type() ? ', ' + type().dataset.label.toLowerCase() : ''),
+				isDefault: () => (!engine() || engine().value === preferred) && (!type() || type() === typeRadios[0])
+			};
+		}
 		// A tickable chip for an optional map or picture, unticked to start with.
 		function extra(parent, text) {
 			const label = document.createElement('label');
@@ -255,6 +413,125 @@
 			label.append(box, document.createTextNode(text));
 			parent.append(label);
 			return box;
+		}
+
+		// A tickable thumbnail of a free picture of the answer, unticked to start with, with a link to see it large.
+		function pictureExtra(parent, picture) {
+			const label = document.createElement('label');
+			label.className = 'extra thumb';
+			const box = document.createElement('input');
+			box.type = 'checkbox';
+			const img = document.createElement('img');
+			img.src = picture.url;
+			img.alt = '';
+			const text = document.createElement('span');
+			text.textContent = '\u{1F5BC} Answer picture: ' + picture.subject + ' \u00B7 '
+				+ (picture.licence === 'own' ? 'your upload' : 'free (' + picture.licence.toUpperCase() + ')');
+			text.title = picture.credit || '';
+			const view = document.createElement('a');
+			view.href = picture.url;
+			view.target = '_blank';
+			view.rel = 'noopener';
+			view.textContent = 'view';
+			label.append(box, img, text, view);
+			parent.append(label);
+			return box;
+		}
+
+		// Upload or paste your own answer picture, and a prompt to make one with Gemini or ChatGPT.
+		function pictureTools(jobId, index, onPicture) {
+			const tools = document.createElement('span');
+			tools.className = 'pic-tools';
+			const file = document.createElement('input');
+			file.type = 'file';
+			file.accept = 'image/jpeg,image/png,image/webp,image/gif';
+			file.hidden = true;
+			const status = document.createElement('span');
+			status.className = 'pic-status';
+			const upload = async (blob) => {
+				status.textContent = 'Uploading\u2026';
+				status.classList.remove('bad');
+				tools.querySelectorAll('button').forEach(b => { b.disabled = true; });
+				try {
+					const response = await fetch(`/api/jobs/${jobId}/answer-pictures/${index}`, {
+						method: 'POST', headers: { 'Content-Type': blob.type || 'application/octet-stream' }, body: blob
+					});
+					const body = await response.json().catch(() => ({}));
+					if (!response.ok) throw new Error(body.error || 'HTTP ' + response.status);
+					onPicture(body);
+					status.textContent = 'Uploaded \u2713';
+				} catch (err) {
+					status.textContent = 'Upload failed: ' + err.message;
+					status.classList.add('bad');
+				} finally {
+					tools.querySelectorAll('button').forEach(b => { b.disabled = false; });
+				}
+			};
+			const button = (text, title, onClick) => {
+				const b = document.createElement('button');
+				b.type = 'button';
+				b.className = 'tool';
+				b.textContent = text;
+				b.title = title;
+				b.addEventListener('click', onClick);
+				tools.append(b);
+				return b;
+			};
+			button('\u{1F4E4} Upload picture', 'Use your own picture for this answer (JPEG, PNG, WebP; up to 15 MB)', () => file.click());
+			button('\u{1F4CB} Paste', 'Paste a picture you copied, for example from Gemini or ChatGPT', async () => {
+				try {
+					for (const item of await navigator.clipboard.read()) {
+						const type = item.types.find(t => t.startsWith('image/'));
+						if (type) return upload(await item.getType(type));
+					}
+					status.textContent = 'No picture on the clipboard: copy the image first';
+					status.classList.add('bad');
+				} catch (err) {
+					status.textContent = 'Could not read the clipboard: ' + err.message;
+					status.classList.add('bad');
+				}
+			});
+			const panel = document.createElement('div');
+			panel.className = 'prompt-panel';
+			panel.hidden = true;
+			button('\u2728 Image prompt', 'A ready-made prompt to generate a picture for this answer', async () => {
+				if (!panel.hidden) { panel.hidden = true; return; }
+				if (!panel.childElementCount) {
+					try {
+						const response = await fetch(`/api/jobs/${jobId}/answer-pictures/${index}/prompt`);
+						if (!response.ok) throw new Error('HTTP ' + response.status);
+						const text = document.createElement('textarea');
+						text.readOnly = true;
+						text.rows = 9;
+						text.value = (await response.json()).prompt;
+						const copy = document.createElement('button');
+						copy.type = 'button';
+						copy.className = 'tool';
+						copy.textContent = 'Copy prompt';
+						copy.addEventListener('click', async () => {
+							await navigator.clipboard.writeText(text.value);
+							copy.textContent = 'Copied \u2713';
+							setTimeout(() => { copy.textContent = 'Copy prompt'; }, 1500);
+						});
+						const hint = document.createElement('div');
+						hint.className = 'prompt-hint';
+						hint.textContent = 'Paste it into Gemini or ChatGPT, copy the picture it makes, then press \u{1F4CB} Paste (or save it and press \u{1F4E4} Upload). '
+							+ 'Check that real places and animals look right. If a picture looks like a real photo, tick "Altered or synthetic content" when you upload the video to YouTube.';
+						panel.append(text, copy, hint);
+					} catch (err) {
+						status.textContent = 'Could not make the prompt: ' + err.message;
+						status.classList.add('bad');
+						return;
+					}
+				}
+				panel.hidden = false;
+			});
+			file.addEventListener('change', () => {
+				if (file.files[0]) upload(file.files[0]);
+				file.value = '';
+			});
+			tools.append(status, file, panel);
+			return tools;
 		}
 
 		function add(cls, text) {
@@ -319,7 +596,6 @@
 					break;
 				case 'job':
 					state.jobId = data.jobId;
-					targets[data.jobId] = data.request.questionCount;
 					closeReview();
 					state.box = progressBox(data.jobId);
 					break;
@@ -349,7 +625,14 @@
 		function send(text) {
 			add('user', text);
 			const body = { conversationId, message: text, selected: review ? review.selected() : null };
-			if (review) { body.maps = review.maps(); body.pictures = review.pictures(); }
+			if (review) {
+				body.maps = review.maps();
+				body.pictures = review.pictures();
+				body.answerPictures = review.answerPictures().filter(i => !body.maps.includes(i));
+				body.voice = review.voice();
+				body.accent = review.voiceAccent();
+				body.gender = review.voiceGender();
+			}
 			post('/api/chat', body, {});
 		}
 
@@ -392,12 +675,42 @@
 			}
 		}
 
+		const PLACEHOLDER = input.placeholder;
+		const QUIZ_MARKER = '##quiz##';
+
+		function fitInput() {
+			input.style.height = 'auto';
+			input.style.height = input.scrollHeight + 'px';
+		}
+
 		form.addEventListener('submit', event => {
 			event.preventDefault();
 			const text = input.value.trim();
 			if (!text || busy) return;
 			input.value = '';
+			input.placeholder = PLACEHOLDER;
+			fitInput();
 			send(text);
+		});
+
+		// Enter sends; Shift+Enter (or Enter while typing with an IME) adds a new line.
+		input.addEventListener('keydown', event => {
+			if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+				event.preventDefault();
+				form.requestSubmit();
+			}
+		});
+		input.addEventListener('input', fitInput);
+
+		// Starts a message with the quiz marker so the pasted quiz skips research and question writing.
+		document.getElementById('paste-quiz').addEventListener('click', () => {
+			if (!input.value.trimStart().toLowerCase().startsWith(QUIZ_MARKER)) {
+				input.value = QUIZ_MARKER + '\n' + input.value;
+			}
+			input.placeholder = 'Paste the quiz from ChatGPT below the marker, then press Enter';
+			input.focus();
+			input.setSelectionRange(input.value.length, input.value.length);
+			fitInput();
 		});
 	</script>
 </body>

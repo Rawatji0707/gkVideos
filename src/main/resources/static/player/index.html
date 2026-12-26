@@ -4,7 +4,7 @@
 	<meta charset="UTF-8">
 	<title>GK Quiz Player</title>
 	<link rel="icon" href="data:,">
-	<link rel="stylesheet" href="player.css">
+	<link rel="stylesheet" href="player.css?v=16">
 </head>
 <body>
 	<button id="start" type="button">Start</button>
@@ -25,6 +25,7 @@
 					<div id="teaser" class="teaser"></div>
 				</div>
 				<div id="timer" class="timer">
+					<img class="timer-logo channel-logo" src="logo.png" alt="">
 					<svg viewBox="0 0 120 120">
 						<circle class="track" cx="60" cy="60" r="52"></circle>
 						<circle id="ring" class="ring" cx="60" cy="60" r="52"></circle>
@@ -36,20 +37,33 @@
 			<div id="media" class="media"></div>
 			<div id="question" class="question"></div>
 			<ol id="options" class="options"></ol>
+			<div id="fact" class="fact">
+				<div id="fact-frame" class="fact-frame">
+					<img id="fact-backdrop" class="fact-backdrop" alt="">
+					<img id="fact-picture" class="fact-picture" alt="">
+				</div>
+				<div class="fact-body">
+					<div id="fact-head" class="fact-head"></div>
+					<div id="fact-text" class="fact-text"></div>
+				</div>
+			</div>
+			<div id="hook-line" class="hook-line"><span id="hook-text"></span></div>
 		</section>
 
 		<section id="outro" class="scene">
+			<img class="outro-logo channel-logo" src="logo.png" alt="">
 			<div class="outro-icon">?</div>
 			<h1 id="outro-title"></h1>
 			<div id="outro-hook" class="hook"></div>
 		</section>
 
+		<div id="like" class="like"></div>
 		<div id="confetti" class="confetti"></div>
 		<div id="overlays" class="overlays"></div>
 
 		<div id="end" class="end-marker"></div>
 	</main>
 
-	<script src="player.js"></script>
+	<script src="player.js?v=16"></script>
 </body>
 </html>

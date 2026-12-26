@@ -33,6 +33,18 @@ class TimelineEnricherTests {
 	}
 
 	@Test
+	void openingHookSurvivesEnrichers() {
+		Timeline enriched = VideoJobService.enrich(List.of(enricher("extra", (r, t) -> {
+			List<Timeline.Segment> segments = new ArrayList<>(t.segments());
+			segments.set(1, segments.get(1).withOverlay("demo", "data", 1000));
+			return t.withSegments(segments).withPlugin("demo");
+		})), request, timeline().withHook("  India's Temple Mysteries! 🔱 "), progress::add);
+
+		assertThat(enriched.hook()).isEqualTo("India's Temple Mysteries! 🔱");
+		assertThat(timeline().withHook("  ").hook()).isNull();
+	}
+
+	@Test
 	void failingOrReorderingEnrichersAreSkipped() {
 		TimelineEnricher failing = enricher("failing", (r, t) -> {
 			throw new IllegalStateException("boom");

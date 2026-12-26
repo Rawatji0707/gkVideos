@@ -46,14 +46,20 @@ public record GkProperties(
 			@DefaultValue("edge-tts") String command,
 			@DefaultValue("en-IN-NeerjaNeural") String englishVoice,
 			@DefaultValue("hi-IN-SwaraNeural") String hindiVoice,
+			@DefaultValue("en-IN-PrabhatNeural") String englishMaleVoice,
+			@DefaultValue("hi-IN-MadhurNeural") String hindiMaleVoice,
+			@DefaultValue("en-GB-SoniaNeural") String britishVoice,
+			@DefaultValue("en-GB-RyanNeural") String britishMaleVoice,
 			@DefaultValue("+0%") String rate,
 			@DefaultValue("sarvam,edge") String routes,
 			@DefaultValue Sarvam sarvam) {
 
 		/** Edge-only settings, for tests that must not call a paid or keyed API. */
 		public static Tts edgeOnly() {
-			return new Tts("edge-tts", "en-IN-NeerjaNeural", "hi-IN-SwaraNeural", "+0%", "edge",
-					new Sarvam("", "https://api.sarvam.ai", "bulbul:v3", "priya", "ritu", 1.0, 0.6, 24000));
+			return new Tts("edge-tts", "en-IN-NeerjaNeural", "hi-IN-SwaraNeural", "en-IN-PrabhatNeural",
+					"hi-IN-MadhurNeural", "en-GB-SoniaNeural", "en-GB-RyanNeural", "+0%", "edge",
+					new Sarvam("", "https://api.sarvam.ai", "bulbul:v3", "aditya", "shubh", "priya", "ritu", 1.0, 0.6,
+							24000));
 		}
 
 		/** Engine names in the order they are tried, for example "sarvam,edge". */
@@ -65,8 +71,10 @@ public record GkProperties(
 				@DefaultValue("") String apiKey,
 				@DefaultValue("https://api.sarvam.ai") String baseUrl,
 				@DefaultValue("bulbul:v3") String model,
-				@DefaultValue("priya") String englishSpeaker,
-				@DefaultValue("ritu") String hindiSpeaker,
+				@DefaultValue("aditya") String englishSpeaker,
+				@DefaultValue("shubh") String hindiSpeaker,
+				@DefaultValue("priya") String englishFemaleSpeaker,
+				@DefaultValue("ritu") String hindiFemaleSpeaker,
 				@DefaultValue("1.0") double pace,
 				@DefaultValue("0.6") double temperature,
 				@DefaultValue("24000") int sampleRate) {
